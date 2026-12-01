@@ -1,0 +1,4146 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Taja. Survivors — Pixel Meadow</title>
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+
+    :root {
+      --ui-bg: rgba(9, 12, 9, 0.94);
+      --ui-panel: #0f140e;
+      --ui-border: #3d5632;
+      --ui-border-light: #7aa05a;
+      --ui-shadow: #050805;
+      --text: #e6ecdf;
+      --muted: #8d9c86;
+      --gold: #ffd43b;
+      --hp: #ff4d4d;
+      --exp: #3bc9db;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #070c06;
+      color: var(--text);
+      font-family: "Pretendard", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    }
+
+    #gameCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      cursor: crosshair;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* Wave Banner (center, above the middle of the field) */
+    #waveBanner {
+      position: fixed;
+      left: 50%;
+      top: 22%;
+      transform: translate(-50%, -50%);
+      z-index: 8;
+      pointer-events: none;
+      text-align: center;
+      font-size: 2.2rem;
+      font-weight: 900;
+      color: var(--gold);
+      text-shadow: 3px 3px 0 #000;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+      white-space: nowrap;
+    }
+    #waveBanner small {
+      display: block;
+      margin-top: 6px;
+      font-size: 1rem;
+      color: var(--text);
+    }
+    #waveBanner.show { opacity: 1; }
+
+    /* FPS Counter (bottom-left corner, debug) */
+    #fpsCounter {
+      position: fixed;
+      left: 8px;
+      bottom: 8px;
+      z-index: 9;
+      pointer-events: none;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #d8f5a2;
+      background: rgba(10, 16, 8, 0.75);
+      border: 2px solid #445934;
+      padding: 2px 6px;
+      letter-spacing: 0.04em;
+    }
+
+    /* Pixel Frame Utility */
+    .px-box {
+      background: var(--ui-bg);
+      border: 3px solid var(--ui-border);
+      box-shadow:
+        inset 0 0 0 2px #121710,
+        0 4px 0 var(--ui-shadow);
+    }
+
+    /* Top HUD */
+    .hud-top {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 5;
+      gap: 12px;
+    }
+
+    .hud-left {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 14px;
+      min-width: 280px;
+      pointer-events: auto;
+    }
+
+    .hud-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .game-title {
+      font-weight: 900;
+      font-size: 0.95rem;
+      letter-spacing: 0.04em;
+      color: var(--gold);
+      text-shadow: 2px 2px 0 #000;
+    }
+
+    .time-tag {
+      font-variant-numeric: tabular-nums;
+      font-weight: 800;
+      font-size: 0.85rem;
+      background: #11170f;
+      border: 2px solid var(--ui-border);
+      padding: 2px 8px;
+      color: #fff;
+    }
+
+    .bar-group {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .bar-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .px-track {
+      width: 100%;
+      height: 10px;
+      background: #0e130c;
+      border: 2px solid #445934;
+      padding: 1px;
+    }
+
+    .px-fill-hp {
+      height: 100%;
+      width: 100%;
+      background: var(--hp);
+      transition: width 0.12s ease-out;
+    }
+
+    .px-fill-exp {
+      height: 100%;
+      width: 0%;
+      background: var(--exp);
+      transition: width 0.12s ease-out;
+    }
+
+    .stats-line {
+      display: flex;
+      gap: 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #e2ebd8;
+    }
+
+    .aug-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      max-width: 270px;
+    }
+
+    .aug-pill {
+      font-size: 0.7rem;
+      font-weight: 800;
+      background: #131a11;
+      border: 2px solid var(--ui-border-light);
+      color: var(--gold);
+      padding: 1px 6px;
+    }
+
+    .hud-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 6px;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: var(--text);
+      background: #253022;
+      border: 3px solid var(--ui-border);
+      box-shadow: 0 3px 0 var(--ui-shadow);
+      padding: 6px 11px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #31402d;
+      border-color: var(--ui-border-light);
+    }
+
+    button:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 var(--ui-shadow);
+    }
+
+    button.active {
+      background: #3b592c;
+      border-color: var(--gold);
+      color: var(--gold);
+    }
+
+    button.primary {
+      background: #3d7a2c;
+      border-color: #9be564;
+      color: #fff;
+      font-size: 0.98rem;
+      padding: 11px 18px;
+      text-shadow: 1px 1px 0 #142b0e;
+    }
+
+    button.primary:hover {
+      background: #499135;
+    }
+
+    #minimapCanvas {
+      width: 168px;
+      height: 126px;
+      background: rgba(16, 26, 14, 0.88);
+      border: 3px solid var(--ui-border);
+      box-shadow: 0 4px 0 var(--ui-shadow);
+      image-rendering: pixelated;
+    }
+
+    /* Global Regenerating Word Deck & Cast Bar */
+    .deck-hud {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(740px, calc(100vw - 24px));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      z-index: 6;
+      pointer-events: none;
+    }
+
+    .word-deck {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      pointer-events: auto;
+    }
+
+    .word-slot {
+      min-width: 280px;
+      background: rgba(12, 18, 10, 0.96);
+      border: 4px solid var(--gold);
+      box-shadow:
+        inset 0 0 0 2px #0a0f08,
+        0 6px 0 #0b0f0a,
+        0 0 22px rgba(255, 212, 59, 0.35);
+      padding: 16px 44px;
+      text-align: center;
+      font-size: 2.5rem;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      color: #ffffff;
+      text-shadow: 3px 3px 0 #000;
+      transition: transform 0.08s ease, border-color 0.08s ease, background 0.08s ease;
+      cursor: pointer;
+    }
+
+    .word-slot.matching {
+      border-color: #9be564;
+      background: rgba(34, 52, 22, 0.96);
+      transform: translateY(-3px);
+    }
+
+    .word-slot.miss {
+      border-color: #ff4d4d;
+      background: rgba(65, 20, 20, 0.96);
+      animation: slotShake 0.22s ease;
+    }
+
+    .word-slot.pop {
+      animation: slotPop 0.16s ease-out;
+    }
+
+    @keyframes slotPop {
+      0% { transform: scale(0.84); border-color: #fff; }
+      100% { transform: scale(1); }
+    }
+
+    @keyframes slotShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-7px); }
+      75% { transform: translateX(7px); }
+    }
+
+    .word-slot .hl {
+      color: var(--gold);
+      text-decoration: underline;
+    }
+
+    .cast-bar {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      pointer-events: auto;
+    }
+
+    .cast-tag {
+      font-size: 0.78rem;
+      font-weight: 900;
+      color: #141c11;
+      background: var(--gold);
+      padding: 4px 9px;
+      border: 2px solid #000;
+      white-space: nowrap;
+    }
+
+    #wordInput {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 1.15rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+    }
+
+    #wordInput::placeholder {
+      color: #7c916d;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    .cast-help {
+      font-size: 0.74rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    /* Non-Pausing Level Up Augment Banner */
+    .augment-banner {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(620px, calc(100vw - 24px));
+      padding: 12px 14px;
+      border-color: var(--gold);
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .augment-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.86rem;
+      font-weight: 900;
+      color: var(--gold);
+      text-shadow: 1px 1px 0 #000;
+    }
+
+    .augment-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .aug-card {
+      background: #172015;
+      border: 3px solid #597841;
+      padding: 9px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .aug-card:hover {
+      border-color: var(--gold);
+      background: #23301f;
+    }
+
+    .aug-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .aug-key {
+      font-size: 0.7rem;
+      font-weight: 900;
+      background: var(--gold);
+      color: #111;
+      padding: 1px 6px;
+    }
+
+    .aug-lv {
+      font-size: 0.7rem;
+      font-weight: 800;
+      color: var(--exp);
+    }
+
+    .aug-title {
+      font-size: 0.88rem;
+      font-weight: 900;
+      color: #fff;
+    }
+
+    .aug-desc {
+      font-size: 0.74rem;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    /* Modals */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 15, 9, 0.76);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 20;
+    }
+
+    .modal-box {
+      width: min(500px, 100%);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+
+    .modal-box h1 {
+      margin: 0;
+      font-size: 1.5rem;
+      font-weight: 900;
+      color: var(--gold);
+      text-shadow: 2px 2px 0 #000;
+    }
+
+    .info-panel {
+      background: #121810;
+      border: 2px solid #445934;
+      padding: 12px 14px;
+      font-size: 0.85rem;
+      line-height: 1.65;
+      color: #dce6d3;
+    }
+
+    .info-panel strong {
+      color: var(--gold);
+    }
+
+    .opt-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .opt-row button {
+      flex: 1;
+      padding: 9px;
+    }
+
+    .menu-topline { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .menu-brand { color:var(--gold); font-weight:900; letter-spacing:.08em; font-size:.82rem; }
+    .menu-footer { margin:0; color:var(--muted); font-size:.76rem; line-height:1.5; }
+    .auth-box { width:min(420px,100%); text-align:left; }
+    .auth-form { display:flex; flex-direction:column; gap:9px; }
+    .auth-form label { color:var(--gold); font-size:.82rem; font-weight:800; }
+    .auth-form input { width:100%; padding:12px; color:var(--text); background:#0b100a; border:2px solid var(--ui-border); font:inherit; user-select:text; }
+    .auth-form input:focus { outline:2px solid var(--ui-border-light); }
+    .auth-tabs button { padding:10px; }
+
+    .shop-box { width:min(760px,100%); max-height:min(88vh,820px); overflow:auto; }
+    .shop-wallet { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px; background:#121810; border:2px solid #596b38; color:#f5d76e; font-weight:900; }
+    .shop-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px; }
+    .shop-item { background:#121810; border:2px solid #445934; padding:12px; display:flex; flex-direction:column; gap:8px; min-width:0; }
+    .shop-swatch { height:42px; border:2px solid #090d08; display:flex; gap:5px; align-items:center; justify-content:center; }
+    .shop-swatch span { width:24px; height:24px; border:1px solid #ffffff55; }
+    .shop-item h3 { margin:0; color:var(--gold); font-size:1rem; }
+    .shop-item p { margin:0; color:var(--muted); font-size:.78rem; line-height:1.5; flex:1; }
+    .shop-item button { width:100%; }
+    .shop-section-title { margin:4px 0 0; color:var(--gold); font-size:1rem; }
+    .shop-result { min-height:1.3em; color:#dce6d3; font-size:.82rem; }
+    @media(max-width:520px){ .shop-box{padding:14px}.shop-wallet{align-items:flex-start;flex-direction:column} }
+
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <div id="fpsCounter">FPS --</div>
+
+  <!-- Top HUD -->
+  <div id="hudTop" class="hud-top hidden">
+    <div class="hud-left px-box">
+      <div class="hud-header">
+        <span class="game-title">TAJA. SURVIVORS</span>
+        <span class="time-tag" id="hudTime">00:00</span>
+      </div>
+
+      <div class="bar-group">
+        <div class="bar-meta">
+          <span>HP</span>
+          <span id="hudHpText">100 / 100</span>
+        </div>
+        <div class="px-track"><div class="px-fill-hp" id="hudHpBar"></div></div>
+      </div>
+
+      <div class="bar-group">
+        <div class="bar-meta">
+          <span id="hudLvText">LV. 1</span>
+          <span id="hudExpText">0 / 50 EXP</span>
+        </div>
+        <div class="px-track"><div class="px-fill-exp" id="hudExpBar"></div></div>
+      </div>
+
+      <div class="stats-line">
+        <span id="hudWave">WAVE 1</span>
+        <span>|</span>
+        <span id="hudKills">처치 0</span>
+        <span>|</span>
+        <span id="hudScore">점수 0</span>
+        <span>|</span>
+        <span id="hudDmg">공격력 26</span>
+      </div>
+
+      <div class="aug-strip" id="augStrip"></div>
+    </div>
+
+    <div class="hud-right">
+      <div class="btn-group">
+        <button id="aimBtn" class="active">조준: 자동</button>
+        <button id="soundBtn" class="active">소리: ON</button>
+        <button id="pauseBtn">일시정지</button>
+      </div>
+      <canvas id="minimapCanvas" width="168" height="126"></canvas>
+    </div>
+  </div>
+
+  <div id="waveBanner"></div>
+
+  <!-- Non-Pausing Level-Up Augment Selection -->
+  <div id="augmentBanner" class="augment-banner px-box hidden">
+    <div class="augment-header">
+      <span id="augmentTitle">▲ 레벨업! 증강을 선택하세요 (실시간 진행)</span>
+      <span>[1] [2] [3] 키</span>
+    </div>
+    <div id="augmentGrid" class="augment-grid"></div>
+  </div>
+
+  <!-- Bottom Persistent Regenerating Word Deck -->
+  <div id="deckHud" class="deck-hud hidden">
+    <div class="word-deck" id="wordDeck"></div>
+    <div class="cast-bar px-box">
+      <span class="cast-tag">단어 입력</span>
+      <input id="wordInput" type="text" autocomplete="off" spellcheck="false" placeholder="위에 크게 뜬 단어를 치면 공격이 발사됩니다..." />
+      <span class="cast-help">완성 시 자동 / Space·Enter</span>
+    </div>
+  </div>
+
+  <!-- Main Menu Modal -->
+  <div id="mainMenuModal" class="modal-overlay hidden">
+    <div class="modal-box px-box" style="text-align: center;">
+      <div class="menu-topline">
+        <span class="menu-brand">TAJA. SURVIVORS</span>
+        <div class="opt-row" style="gap:6px; justify-content:flex-end;">
+          <button id="openAuthBtn" type="button" disabled>로그인 필요</button>
+          <button id="logoutBtn" class="hidden" type="button">로그아웃</button>
+        </div>
+      </div>
+      <h1 style="font-size: 2rem;">MAIN MENU</h1>
+      <div class="info-panel" style="text-align: center;">
+        <strong>모험을 시작할 준비가 되었나요?</strong><br>
+        타자 입력으로 마법을 발사하고 몰려오는 적을 물리치세요.
+      </div>
+      <button id="enterTajaBtn" class="primary" style="font-size: 1.2rem; padding: 15px;">taja survival</button>
+      <div class="opt-row">
+        <button id="openShopBtn">상점</button>
+        <button id="menuWalletBtn" type="button">보유 코인: 100</button>
+      </div>
+      <div class="menu-footer">서바이벌을 플레이해 코인을 모으고 스킨과 지팡이를 강화하세요.</div>
+    </div>
+  </div>
+
+  <!-- Cosmetic shop -->
+  <div id="shopModal" class="modal-overlay hidden">
+    <div class="modal-box px-box shop-box">
+      <div class="menu-topline">
+        <h1>마법 상점</h1>
+        <button id="closeShopBtn" type="button">닫기</button>
+      </div>
+      <div class="shop-wallet"><span>보유 코인</span><strong id="shopCoins">100 C</strong></div>
+      <h2 class="shop-section-title">아바타 스킨</h2>
+      <div id="skinShopGrid" class="shop-grid"></div>
+      <h2 class="shop-section-title">지팡이 강화</h2>
+      <div class="shop-item">
+        <h3 id="staffLevelLabel">지팡이 강화 Lv. 0</h3>
+        <p id="staffUpgradeInfo">강화에 성공하면 타자 공격력이 8% 증가합니다.</p>
+        <button id="upgradeStaffBtn" class="primary" type="button">강화하기</button>
+        <div id="shopResult" class="shop-result" role="status"></div>
+      </div>
+      <div class="opt-row"><button id="shopBackBtn" type="button">메인 메뉴로</button></div>
+    </div>
+  </div>
+
+  <!-- Username/password authentication UI -->
+  <div id="authModal" class="modal-overlay">
+    <div class="modal-box px-box auth-box">
+      <div class="menu-topline">
+        <h1 id="authTitle">로그인</h1>
+        <button id="closeAuthBtn" class="hidden" type="button" aria-hidden="true" tabindex="-1">닫기</button>
+      </div>
+      <div class="opt-row auth-tabs">
+        <button id="loginTabBtn" class="active" type="button">로그인</button>
+        <button id="signupTabBtn" type="button">회원가입</button>
+      </div>
+      <form id="authForm" class="auth-form">
+        <label for="authUsername">아이디</label>
+        <input id="authUsername" type="text" maxlength="20" minlength="3" autocomplete="username" required pattern="[A-Za-z0-9_]{3,20}" placeholder="영문, 숫자, 밑줄 3~20자">
+        <label for="authPassword">비밀번호</label>
+        <input id="authPassword" type="password" autocomplete="current-password" minlength="8" required placeholder="8자 이상">
+        <button id="authSubmitBtn" class="primary" type="submit">로그인</button>
+      </form>
+      <p id="authNotice" class="menu-footer" role="status">게임을 시작하려면 로그인하거나 새 계정을 만들어 주세요.</p>
+    </div>
+  </div>
+
+  <!-- Start Modal -->
+  <div id="startModal" class="modal-overlay hidden">
+    <div class="modal-box px-box">
+      <h1>TAJA. SURVIVORS</h1>
+      <div class="info-panel">
+        • <strong>이동:</strong> 풀밭을 클릭하거나 드래그하면 목표 지점까지 등속 직선 이동 (숲 외곽에서 정지)<br/>
+        • <strong>장애물:</strong> 나무는 막혀 있어요 (화살은 나무를 통과해요)<br/>
+        • <strong>물웅덩이:</strong> 들어가면 나와 몬스터 모두 이동 속도 50%<br/>
+        • <strong>공격:</strong> 화면 하단에 <strong>크게 뜬 단어</strong>를 입력하면 즉시 공격 및 새 단어 리젠<br/>
+        • <strong>조준:</strong> 우측 상단에서 <strong>자동 조준</strong> 또는 <strong>마우스 조준</strong> 전환 가능<br/>
+        • <strong>증강:</strong> 경험치 보석을 모아 레벨업 후 <strong>1, 2, 3</strong> 키로 증강 획득 · <strong>ESC</strong> 일시정지
+      </div>
+
+      <div class="opt-row">
+        <button class="lang-btn active" data-lang="ko">한글 단어</button>
+        <button class="lang-btn" data-lang="en">English Words</button>
+      </div>
+
+      <div class="opt-row">
+        <button id="backToMenuBtn">메인 메뉴</button>
+        <button id="startBtn" class="primary" style="flex: 2;">모험 시작</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Pause Modal -->
+  <div id="pauseModal" class="modal-overlay hidden">
+    <div class="modal-box px-box" style="text-align: center; width: min(360px, 100%);">
+      <h1>일시정지</h1>
+      <div class="opt-row" style="flex-direction: column;">
+        <button id="resumeBtn" class="primary">계속하기 (ESC)</button>
+        <button id="pauseRestartBtn">처음부터 다시하기</button>
+        <button id="pauseMenuBtn">메인 메뉴로</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over Modal -->
+  <div id="gameOverModal" class="modal-overlay hidden">
+    <div class="modal-box px-box">
+      <h1>전투 종료</h1>
+      <div id="finalStats" class="info-panel" style="font-size:0.95rem;"></div>
+      <div class="opt-row">
+        <button id="gameOverMenuBtn">메인 메뉴</button>
+        <button id="restartBtn" class="primary" style="flex: 2;">다시 도전하기</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    // Supabase 연결 정보: 프로젝트 Settings > API에서 확인
+    const SUPABASE_URL = "https://bbiqidaavqirfiivcoyy.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_T31wpRzFlYmJfqYVBRgB8Q_ftMavNLL";
+    const supabaseClient = (window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY)
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+      : null;
+
+    // 모든 플레이는 Supabase 로그인 계정으로만 허용합니다.
+    const SHOP_SKINS = [
+      { id:"default", name:"푸른 마도사", cost:0, desc:"기본 의상", colors:{hood:"#2b59c3",hoodDark:"#1b3a8a",hoodLight:"#5cc8ff",tunic:"#2268b8",tunicDark:"#1b3a8a",tunicLight:"#3b84d9",scarf:"#e03131",scarfLight:"#ff6b6b",scarfDark:"#a61e1e",crystal:"#3bc9db"} },
+      { id:"crimson", name:"진홍의 불꽃", cost:250, desc:"붉은 후드와 불꽃색 망토", colors:{hood:"#a61e1e",hoodDark:"#641313",hoodLight:"#ff8787",tunic:"#c92a2a",tunicDark:"#8f1717",tunicLight:"#ff6b6b",scarf:"#f08c00",scarfLight:"#ffd43b",scarfDark:"#b35c00",crystal:"#ff922b"} },
+      { id:"emerald", name:"숲의 수호자", cost:350, desc:"초록빛 자연 마법 의상", colors:{hood:"#2b8a3e",hoodDark:"#14532d",hoodLight:"#8ce99a",tunic:"#2f9e44",tunicDark:"#1b5e20",tunicLight:"#69db7c",scarf:"#087f5b",scarfLight:"#63e6be",scarfDark:"#065f46",crystal:"#96f2d7"} },
+      { id:"violet", name:"별빛 현자", cost:500, desc:"보랏빛 별의 로브", colors:{hood:"#7048e8",hoodDark:"#3b1d8f",hoodLight:"#d0bfff",tunic:"#7950f2",tunicDark:"#4c2c99",tunicLight:"#b197fc",scarf:"#9c36b5",scarfLight:"#e599f7",scarfDark:"#862e9c",crystal:"#da77f2"} },
+      { id:"sun", name:"태양의 사도", cost:650, desc:"황금빛 태양 로브", colors:{hood:"#e67700",hoodDark:"#9c4a00",hoodLight:"#ffe066",tunic:"#f08c00",tunicDark:"#b35c00",tunicLight:"#ffd43b",scarf:"#d9480f",scarfLight:"#ffa94d",scarfDark:"#a83200",crystal:"#fff3bf"} }
+    ];
+    const STAFF_COSTS = [120, 220, 360, 540, 800];
+    const STAFF_CHANCES = [0.80, 0.65, 0.50, 0.40, 0.30];
+    function staffUpgradeCost(level) {
+      if (level < STAFF_COSTS.length) return STAFF_COSTS[level];
+      // Lv.5부터 강화 비용은 단계마다 1.5배로 증가합니다.
+      const cost = STAFF_COSTS[STAFF_COSTS.length - 1] * Math.pow(1.5, level - (STAFF_COSTS.length - 1));
+      return Math.min(Number.MAX_SAFE_INTEGER, Math.ceil(cost));
+    }
+    function staffSuccessChance(level) {
+      if (level < STAFF_CHANCES.length) return STAFF_CHANCES[level];
+      // Lv.5에서 25%로 시작해 단계마다 5%p씩 감소하며, 최저 10%를 유지합니다.
+      return Math.max(0.10, 0.25 - (level - 5) * 0.05);
+    }
+    let currentUsername = "";
+    let currentUserId = null;
+    let shopData = { coins:100, staffLevel:0, ownedSkins:["default"], equippedSkin:"default" };
+    function shopStorageKey() { return `taja_shop_${(currentUsername || "guest").toLowerCase()}`; }
+    function applyShopData(data) {
+      shopData = {
+        coins: Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(Number(data?.coins) || 0))),
+        staffLevel: Math.max(0, Math.floor(Number(data?.staff_level ?? data?.staffLevel) || 0)),
+        ownedSkins: Array.isArray(data?.owned_skins ?? data?.ownedSkins) ? [...(data.owned_skins ?? data.ownedSkins)] : ["default"],
+        equippedSkin: String(data?.equipped_skin ?? data?.equippedSkin ?? "default")
+      };
+      shopData.ownedSkins = shopData.ownedSkins.filter(id => SHOP_SKINS.some(skin => skin.id === id));
+      if (!shopData.ownedSkins.includes("default")) shopData.ownedSkins.unshift("default");
+      if (!shopData.ownedSkins.includes(shopData.equippedSkin)) shopData.equippedSkin = "default";
+      saveShopData();
+    }
+    async function loadShopData() {
+      if (!supabaseClient) throw new Error("Supabase 연결 설정을 확인해 주세요.");
+      const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!sessionData?.session?.user) {
+        currentUserId = null;
+        currentUsername = "";
+        throw new Error("로그인이 필요합니다.");
+      }
+      currentUserId = sessionData.session.user.id;
+      const { data: profile, error } = await supabaseClient
+        .from("profiles")
+        .select("username, coins, staff_level, owned_skins, equipped_skin")
+        .eq("id", currentUserId)
+        .single();
+      if (error) throw error;
+      currentUsername = String(profile.username || "").toLowerCase();
+      applyShopData(profile);
+      const authButton = document.getElementById("openAuthBtn");
+      if (authButton) {
+        authButton.textContent = `${currentUsername} 로그인됨`;
+        authButton.disabled = true;
+      }
+      document.getElementById("logoutBtn")?.classList.remove("hidden");
+    }
+    function saveShopData() {
+      try { localStorage.setItem(shopStorageKey(), JSON.stringify(shopData)); } catch (_) {}
+      updateShopWallet();
+    }
+    async function callShopRpc(name, args = {}) {
+      if (!supabaseClient || !currentUserId) throw new Error("로그인이 필요합니다.");
+      const { data, error } = await supabaseClient.rpc(name, args);
+      if (error) throw error;
+      applyShopData(data);
+      return data;
+    }
+    function updateShopWallet() {
+      const coins = document.getElementById("shopCoins");
+      const menuCoins = document.getElementById("menuWalletBtn");
+      if (coins) coins.textContent = `${shopData.coins.toLocaleString("ko-KR")} C`;
+      if (menuCoins) menuCoins.textContent = `보유 코인: ${shopData.coins.toLocaleString("ko-KR")}`;
+    }
+    function equippedSkinData() { return SHOP_SKINS.find(s => s.id === shopData.equippedSkin) || SHOP_SKINS[0]; }
+    // 초기 화면은 아래 initializeAuthGate()에서 세션 확인이 끝날 때까지 로그인 창으로 잠급니다.
+
+    // Expanded Outdoor Meadow Field
+    const WORLD_W = 4000;
+    const WORLD_H = 3000;
+    const WORLD_MARGIN = 84;
+    const PLAYER_RADIUS = 20;
+    const DECK_SIZE = 1;
+
+    // 6학년 눈높이 단어 (레벨이 오를수록 길고 받침 많은 단어가 섞임)
+    const WORDS = {
+      ko: {
+        easy: [
+          "하늘", "나무", "바다", "사과", "친구", "학교", "토끼", "나비", "구름", "가방",
+          "우유", "기차", "오리", "노래", "바람", "축구", "공책", "호랑이", "고양이", "강아지"
+        ],
+        mid: [
+          "운동장", "도서관", "선생님", "놀이터", "체육관", "컴퓨터", "떡볶이", "햄버거", "자전거", "리코더",
+          "과학실", "음악실", "소풍", "운동회", "게임기", "스케치북", "발표", "모둠", "방학", "숙제"
+        ],
+        hard: [
+          "쌍둥이", "빨강", "따뜻한", "끝없는", "훌륭한", "웃음꽃", "짧은", "넓은", "앉아서", "괜찮아",
+          "씩씩한", "반짝반짝", "두근두근", "깜짝", "꿀꺽", "닭다리", "읽는", "밝은", "없어요", "열심히"
+        ]
+      },
+      en: {
+        easy: ["cat", "dog", "sun", "book", "pen", "milk", "tree", "fish", "star", "moon", "cake", "bird", "ball", "game", "desk"],
+        mid: ["school", "friend", "pencil", "window", "garden", "rabbit", "planet", "soccer", "summer", "winter", "basket", "cookie"],
+        hard: ["homework", "birthday", "computer", "elephant", "favorite", "chocolate", "notebook", "adventure", "mountain", "butterfly"]
+      }
+    };
+
+    // 타자(단어) 공격력: 레벨당 기본 공격력의 +20%
+    const WORD_DMG_PER_LV = 0.2;
+    function wordDamage() {
+      const p = state.player;
+      return Math.round(p.dmg * (1 + (p.lv - 1) * WORD_DMG_PER_LV) * (1 + shopData.staffLevel * 0.08));
+    }
+
+    // 12 Stackable Augments
+    const AUGMENTS = [
+      { id: "multishot", name: "이중 영창", desc: "동시 발사 투사체 +1개 (부채꼴 확산)", max: 5 },
+      { id: "pierce", name: "관통 화살", desc: "투사체가 적을 +1회 추가 관통", max: 5 },
+      { id: "chain", name: "연쇄 번개", desc: "적중 시 주변 적에게 전이되는 번개 발동", max: 5 },
+      { id: "explode", name: "화염 폭발", desc: "적중 시 픽셀 화염 폭발 광역 피해", max: 5 },
+      { id: "blades", name: "회전 수호검", desc: "주위를 돌며 적을 베는 수호검 +1개", max: 6 },
+      { id: "frost", name: "서리 결계", desc: "주변 적 이동속도 감소 및 냉기 지속 피해", max: 4 },
+      { id: "power", name: "마력 증폭", desc: "기본 공격력 +14 (타자 공격은 레벨 보너스가 곱해짐)", max: 99 },
+      { id: "crit", name: "치명타 각인", desc: "치명타 확률 +20% (치명타 피해 2배)", max: 5 },
+      { id: "swift", name: "질풍의 장화", desc: "이동 속도 +16% 증가", max: 6 },
+      { id: "magnet", name: "마나 자석", desc: "경험치 보석 흡수 반경 +60% 증가", max: 5 },
+      { id: "vitality", name: "자연의 축복", desc: "최대 체력 +25, 즉시 40 회복 및 초당 재생 +1.5", max: 99 },
+      { id: "echo", name: "연쇄 영창", desc: "단어 완성 시 추가 유도탄 발사 (레벨당 확률 +28%)", max: 4 }
+    ];
+
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const miniCanvas = document.getElementById("minimapCanvas");
+    const miniCtx = miniCanvas.getContext("2d");
+
+    const hudTop = document.getElementById("hudTop");
+    const hudWave = document.getElementById("hudWave");
+    const waveBannerEl = document.getElementById("waveBanner");
+    const deckHud = document.getElementById("deckHud");
+    const wordDeckEl = document.getElementById("wordDeck");
+    const wordInput = document.getElementById("wordInput");
+    const hudTime = document.getElementById("hudTime");
+    const hudHpText = document.getElementById("hudHpText");
+    const hudHpBar = document.getElementById("hudHpBar");
+    const hudLvText = document.getElementById("hudLvText");
+    const hudExpText = document.getElementById("hudExpText");
+    const hudExpBar = document.getElementById("hudExpBar");
+    const hudKills = document.getElementById("hudKills");
+    const hudScore = document.getElementById("hudScore");
+    const hudDmg = document.getElementById("hudDmg");
+    const augStrip = document.getElementById("augStrip");
+
+    const aimBtn = document.getElementById("aimBtn");
+    const soundBtn = document.getElementById("soundBtn");
+    const pauseBtn = document.getElementById("pauseBtn");
+    const augmentBanner = document.getElementById("augmentBanner");
+    const augmentTitle = document.getElementById("augmentTitle");
+    const augmentGrid = document.getElementById("augmentGrid");
+
+    const mainMenuModal = document.getElementById("mainMenuModal");
+    const startModal = document.getElementById("startModal");
+    const pauseModal = document.getElementById("pauseModal");
+    const gameOverModal = document.getElementById("gameOverModal");
+    const finalStats = document.getElementById("finalStats");
+
+    // 렌더 해상도 고정 1366x768 (화면에는 비율을 유지하며 확대해서 표시)
+    const VIEW_W = 1366;
+    const VIEW_H = 768;
+    let viewW = VIEW_W;
+    let viewH = VIEW_H;
+    function resizeCanvas() {
+      canvas.width = VIEW_W;
+      canvas.height = VIEW_H;
+      const scale = Math.min(window.innerWidth / VIEW_W, window.innerHeight / VIEW_H);
+      const w = Math.floor(VIEW_W * scale);
+      const h = Math.floor(VIEW_H * scale);
+      canvas.style.inset = "auto";
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+      canvas.style.left = `${Math.floor((window.innerWidth - w) / 2)}px`;
+      canvas.style.top = `${Math.floor((window.innerHeight - h) / 2)}px`;
+      ctx.imageSmoothingEnabled = false;
+    }
+    // 화면 좌표(클라이언트)를 게임 렌더 좌표(1366x768)로 변환
+    function toViewCoords(clientX, clientY) {
+      const r = canvas.getBoundingClientRect();
+      return {
+        x: ((clientX - r.left) * VIEW_W) / r.width,
+        y: ((clientY - r.top) * VIEW_H) / r.height
+      };
+    }
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    // =========================================================
+    // ANGLE & MATH UTILITIES
+    // =========================================================
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function wrapAngle(a) {
+      while (a > Math.PI) a -= Math.PI * 2;
+      while (a < -Math.PI) a += Math.PI * 2;
+      return a;
+    }
+
+    function lerpAngle(current, target, rate, dt) {
+      const diff = wrapAngle(target - current);
+      const t = 1 - Math.exp(-rate * dt);
+      return wrapAngle(current + diff * t);
+    }
+
+    // =========================================================
+    // 2.25x PIXEL ART SPRITE & TILE GENERATOR (Pre-baked)
+    // =========================================================
+    function bakeSprite(rows, palette, scale = 3) {
+      const h = rows.length;
+      const w = rows[0].length;
+      const c = document.createElement("canvas");
+      c.width = w * scale;
+      c.height = h * scale;
+      const g = c.getContext("2d");
+      g.imageSmoothingEnabled = false;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const ch = rows[y][x];
+          if (ch !== "." && palette[ch]) {
+            g.fillStyle = palette[ch];
+            g.fillRect(x * scale, y * scale, scale, scale);
+          }
+        }
+      }
+      return c;
+    }
+
+    function bakeFlipped(spriteCanvas) {
+      const c = document.createElement("canvas");
+      c.width = spriteCanvas.width;
+      c.height = spriteCanvas.height;
+      const g = c.getContext("2d");
+      g.imageSmoothingEnabled = false;
+      g.translate(c.width, 0);
+      g.scale(-1, 1);
+      g.drawImage(spriteCanvas, 0, 0);
+      return c;
+    }
+
+    function bakeTint(spriteCanvas, color) {
+      const c = document.createElement("canvas");
+      c.width = spriteCanvas.width;
+      c.height = spriteCanvas.height;
+      const g = c.getContext("2d");
+      g.imageSmoothingEnabled = false;
+      g.drawImage(spriteCanvas, 0, 0);
+      g.globalCompositeOperation = "source-atop";
+      g.fillStyle = color;
+      g.fillRect(0, 0, c.width, c.height);
+      return c;
+    }
+
+    // 1. Finer Seamless Pixel Meadow Grass Tile (256x256, 3px texels)
+    const grassPatternCanvas = (() => {
+      const size = 256;
+      const px = 3;
+      const c = document.createElement("canvas");
+      c.width = size;
+      c.height = size;
+      const g = c.getContext("2d");
+      g.fillStyle = "#4b913d";
+      g.fillRect(0, 0, size, size);
+
+      let seed = 1337;
+      const rand = () => {
+        seed = (seed * 16807) % 2147483647;
+        return (seed - 1) / 2147483646;
+      };
+
+      const cols = Math.ceil(size / px);
+      for (let y = 0; y < cols; y++) {
+        for (let x = 0; x < cols; x++) {
+          const r = rand();
+          if (r < 0.13) {
+            g.fillStyle = "#3e7d31";
+            g.fillRect(x * px, y * px, px, px);
+            if (y > 0 && rand() < 0.55) g.fillRect(x * px, (y - 1) * px, px, px);
+          } else if (r < 0.24) {
+            g.fillStyle = "#5ea84c";
+            g.fillRect(x * px, y * px, px, px);
+          } else if (r < 0.254) {
+            g.fillStyle = "#74bf5c";
+            g.fillRect(x * px, y * px, px, px);
+            g.fillRect((x + 1) * px, y * px, px, px);
+          } else if (r < 0.264) {
+            g.fillStyle = "#366b2b";
+            g.fillRect(x * px, y * px, px, px);
+            const flowerColors = ["#ffe066", "#ffffff", "#ff8787", "#74c0fc"];
+            g.fillStyle = flowerColors[Math.floor(rand() * flowerColors.length)];
+            if (y > 0) g.fillRect(x * px, (y - 1) * px, px, px);
+          } else if (r < 0.27) {
+            g.fillStyle = "#868e96";
+            g.fillRect(x * px, y * px, px, px);
+          }
+        }
+      }
+      return c;
+    })();
+
+    // 2. Enemy & Environment Sprites
+    const SPRITES = {};
+    (() => {
+      // Crimson Slime (16x13, 2 frames)
+      const slimePal = { o: "#141812", b: "#fa5252", d: "#c92a2a", l: "#ff8787", w: "#fff5f5", e: "#12151a" };
+      const slime1 = [
+        ".....oooooo.....",
+        "...oobllllboo...",
+        "..obllbbbbbbbo..",
+        ".obwwlbbbbbbbbo.",
+        ".obwbbbbbbbbdbo.",
+        "obbbbbbbbbbbbdbo",
+        "obbbeebbbbeebdbo",
+        "obbbeebbbbeebdbo",
+        "obbbeebbbbeebdbo",
+        "obbbbbbbbbbbddbo",
+        "odbbbbbbbbbbdddo",
+        ".oddddddddddddo.",
+        "..oooooooooooo.."
+      ];
+      const slime2 = [
+        "................",
+        "................",
+        "....oooooooo....",
+        "..oobllllllboo..",
+        ".obwwlbbbbbbbbo.",
+        "obwbbbbbbbbbbdbo",
+        "obbbeebbbbeebdbo",
+        "obbbeebbbbeebdbo",
+        "obbbbbbbbbbbddbo",
+        "obbbbbbbbbbbddbo",
+        "oddddddddddddddo",
+        "oooooooooooooooo",
+        "................"
+      ];
+      SPRITES.slimeR1 = bakeSprite(slime1, slimePal, 3);
+      SPRITES.slimeR2 = bakeSprite(slime2, slimePal, 3);
+      SPRITES.slimeL1 = bakeFlipped(SPRITES.slimeR1);
+      SPRITES.slimeL2 = bakeFlipped(SPRITES.slimeR2);
+
+      // Goblin Raider (18x16, 2 frames)
+      const goblinPal = {
+        o: "#141812", g: "#74b816", l: "#a9e34b", d: "#4d7c0f",
+        y: "#ffe066", r: "#c92a2a", k: "#862e08", t: "#5c2006",
+        m: "#ced4da", w: "#f8f9fa", b: "#495057"
+      };
+      const goblin1 = [
+        ".....oooooooo.....",
+        "....ogllllgggo....",
+        "oo..oggggggggo..oo",
+        "ogoooggggggggooogo",
+        ".oooggdyggdyggooo.",
+        "...ooggdggdggoo...",
+        "....oggdrrddgo....",
+        "....ooggddggoo.oo.",
+        "...ookkkkkkkkoowmo",
+        "..ookkkykkykkkommo",
+        "..ogokkkttkkkoowo.",
+        "..oo.okkttkkko.oo.",
+        ".....ottttttt.....",
+        ".....obbo.obbo....",
+        ".....obbo.obbo....",
+        ".....oooo.oooo...."
+      ];
+      const goblin2 = [
+        "..................",
+        ".....oooooooo.....",
+        "....ogllllgggo....",
+        "oo..oggggggggo..oo",
+        "ogoooggggggggooogo",
+        ".oooggdyggdyggooo.",
+        "...ooggdggdggoo...",
+        "....oggdrrddgo.oo.",
+        "....ooggddggooowmo",
+        "...ookkkkkkkkommo.",
+        "..ookkkykkykkoowo.",
+        "..ogokkkttkkko.oo.",
+        "..oo.ottttttt.....",
+        "....oobbo..obbo...",
+        "....oooo...oooo...",
+        ".................."
+      ];
+      SPRITES.goblinR1 = bakeSprite(goblin1, goblinPal, 3);
+      SPRITES.goblinR2 = bakeSprite(goblin2, goblinPal, 3);
+      SPRITES.goblinL1 = bakeFlipped(SPRITES.goblinR1);
+      SPRITES.goblinL2 = bakeFlipped(SPRITES.goblinR2);
+
+      // Skeleton Warrior (18x17, 2 frames)
+      const skelPal = {
+        o: "#141812", w: "#f1f3f5", s: "#adb5bd", e: "#cc5de8",
+        c: "#343a40", d: "#212529", m: "#dee2e6", g: "#fab005"
+      };
+      const skel1 = [
+        ".....oooooooo.....",
+        "....owwwwwwwwo....",
+        "...owwwwwwwwwwo...",
+        "...owwoowwoowwo...",
+        "...owweowweowwo...",
+        "...owwwwwwwwwwo...",
+        "....owoswwsowo....",
+        ".....oowwwwoo..oo.",
+        "...oocowwwwoooowmo",
+        "..occcowswwooommmo",
+        "..occdoowwoo.ogmo.",
+        "..occdowswwo..ogo.",
+        "...oo.owwwwo...oo.",
+        "......owsoowso....",
+        "......owsoowso....",
+        ".....oowsoowsoo...",
+        ".....oooo..oooo..."
+      ];
+      const skel2 = [
+        "..................",
+        ".....oooooooo.....",
+        "....owwwwwwwwo....",
+        "...owwwwwwwwwwo...",
+        "...owwoowwoowwo...",
+        "...owweowweowwo...",
+        "...owwwwwwwwwwo...",
+        "....owoswwsowo.oo.",
+        ".....oowwwwooowmo.",
+        "...oocowwwwoommmo.",
+        "..occcowswwooogmo.",
+        "..occdoowwoo..ogo.",
+        "..oo..owswwo...oo.",
+        ".....oowso.owso...",
+        "....oowso...owso..",
+        "....oooo.....oooo.",
+        ".................."
+      ];
+      SPRITES.skeletonR1 = bakeSprite(skel1, skelPal, 3);
+      SPRITES.skeletonR2 = bakeSprite(skel2, skelPal, 3);
+      SPRITES.skeletonL1 = bakeFlipped(SPRITES.skeletonR1);
+      SPRITES.skeletonL2 = bakeFlipped(SPRITES.skeletonR2);
+
+      // Stone Golem (22x20, 2 frames)
+      const golemPal = {
+        o: "#141812", s: "#868e96", h: "#ced4da", d: "#495057",
+        m: "#5c940d", g: "#ffd43b", y: "#fff3bf"
+      };
+      const golem1 = [
+        "......oooooooooo......",
+        "....oohhhssssmmsoo....",
+        "...ohhhssssssssmsso...",
+        "..ohssssssssssssssso..",
+        ".oosssddssssssddsssoo.",
+        "ossssdygssssssgydsssso",
+        "osssssddssssssddssssso",
+        "ohssssssssssssssssssdo",
+        "ohssmmsssggggsssmmssdo",
+        "osssmmssgyyyygssmmssdo",
+        "osssssssgyyyygssssssdo",
+        "odsssssssggggsssssssdo",
+        "odddssssssssssssssdddo",
+        "o.oossssssssssssssoo.o",
+        "....ossssddddsssso....",
+        "....osssso..osssso....",
+        "....oddddo..oddddo....",
+        "...ooddddo..oddddoo...",
+        "...ooooooo..ooooooo...",
+        "......................"
+      ];
+      const golem2 = [
+        "......................",
+        "......oooooooooo......",
+        "....oohhhssssmmsoo....",
+        "...ohhhssssssssmsso...",
+        "..ohssssssssssssssso..",
+        ".oosssddssssssddsssoo.",
+        "ossssdygssssssgydsssso",
+        "osssssddssssssddssssso",
+        "ohssssssssssssssssssdo",
+        "ohssmmsssggggsssmmssdo",
+        "osssmmssgyyyygssmmssdo",
+        "osssssssgyyyygssssssdo",
+        "odsssssssggggsssssssdo",
+        "odddssssssssssssssdddo",
+        "o.oossssssssssssssoo.o",
+        "...oosssso..ossssoo...",
+        "...ooddddo..oddddoo...",
+        "...ooooooo..ooooooo...",
+        "......................",
+        "......................"
+      ];
+      SPRITES.golemR1 = bakeSprite(golem1, golemPal, 3);
+      SPRITES.golemR2 = bakeSprite(golem2, golemPal, 3);
+      SPRITES.golemL1 = bakeFlipped(SPRITES.golemR1);
+      SPRITES.golemL2 = bakeFlipped(SPRITES.golemR2);
+
+      // Perimeter Pixel Oak Tree (24x22)
+      const treePal = {
+        o: "#121f10", x: "#1f4717", d: "#2b6320", m: "#3f872d",
+        l: "#66bd4b", h: "#94d862", t: "#6b4423", k: "#452912"
+      };
+      const treeRows = [
+        ".......oooooooooo.......",
+        ".....oomllhhhhllmoo.....",
+        "....omllhhhhhhhhllmo....",
+        "...omlhhhllllllhhhlmo...",
+        "..omllhlllmmmmlllhlmmo..",
+        ".omllllmmmmmmmmmmllllmo.",
+        ".omllmmmmmddddmmmmmllmo.",
+        "omllmmmddddddddddmmmllmo",
+        "omlmmmddddddddddddmmmlmo",
+        "ommmmddddxxxxxxddddmmmmo",
+        "odmmdddxxxxxxxxxxdddmdmo",
+        ".oddddxxxxxxxxxxxxddddo.",
+        ".oodddxxxxxxxxxxxxdddoo.",
+        "..oooddxxxxxxxxxxddooo..",
+        "....ooooddddddddoooo....",
+        ".......ooootkoooo.......",
+        ".........ottkko.........",
+        ".........ottkko.........",
+        ".........ottkko.........",
+        "........oottkkoo........",
+        ".......ootttkkkoo.......",
+        ".......oooooooooo......."
+      ];
+      SPRITES.tree = bakeSprite(treeRows, treePal, 4);
+      {
+        // 나무 밑 그림자를 스프라이트에 한 번만 구워 넣음 (실행 중 추가 드로우 없음)
+        const t = SPRITES.tree;
+        const c = document.createElement("canvas");
+        c.width = t.width;
+        c.height = t.height;
+        const g = c.getContext("2d");
+        g.fillStyle = "rgba(14, 24, 12, 0.38)";
+        g.beginPath();
+        g.ellipse(t.width / 2, t.height - 4, t.width * 0.3, 6, 0, 0, Math.PI * 2);
+        g.fill();
+        g.drawImage(t, 0, 0);
+        SPRITES.tree = c;
+      }
+
+      // White flash silhouettes for crisp pixel hit-feedback
+      ["slime", "goblin", "skeleton", "golem"].forEach((k) => {
+        ["R1", "R2", "L1", "L2"].forEach((s) => {
+          SPRITES[k + s + "Hit"] = bakeTint(SPRITES[k + s], "rgba(255,255,255,0.82)");
+        });
+      });
+    })();
+
+    // =========================================================
+    // ARTICULATED SD PIXEL-ART PLAYER AVATAR RENDERER
+    // Dedicated 48x52 Virtual Pixel Buffer + 1px Auto-Outline
+    // =========================================================
+    const AVATAR_W = 48;
+    const AVATAR_H = 52;
+    const AVATAR_SCALE = 2; // Drawn at 96x104 crisp screen pixels
+
+    const avatarCanvas = document.createElement("canvas");
+    avatarCanvas.width = AVATAR_W;
+    avatarCanvas.height = AVATAR_H;
+    const avatarCtx = avatarCanvas.getContext("2d");
+    avatarCtx.imageSmoothingEnabled = false;
+
+    // 몸체(파츠)를 먼저 그리는 레이어와 외곽선용 실루엣 레이어 (getImageData 사용 안 함)
+    const avatarBodyCanvas = document.createElement("canvas");
+    avatarBodyCanvas.width = AVATAR_W;
+    avatarBodyCanvas.height = AVATAR_H;
+    const avatarBodyCtx = avatarBodyCanvas.getContext("2d");
+    avatarBodyCtx.imageSmoothingEnabled = false;
+
+    const avatarSilCanvas = document.createElement("canvas");
+    avatarSilCanvas.width = AVATAR_W;
+    avatarSilCanvas.height = AVATAR_H;
+    const avatarSilCtx = avatarSilCanvas.getContext("2d");
+    avatarSilCtx.imageSmoothingEnabled = false;
+
+    // 실루엣을 4방향으로 1px씩 찍어서 외곽선을 만든 뒤, 몸체를 그 위에 올림
+    function applyOutlineStamp(hurtFlash) {
+      const W = AVATAR_W;
+      const H = AVATAR_H;
+      const [or, og, ob] = AV_PAL.outline;
+
+      // 실루엣 = 몸체 픽셀을 외곽선 색으로 덮기 (source-in)
+      avatarSilCtx.clearRect(0, 0, W, H);
+      avatarSilCtx.drawImage(avatarBodyCanvas, 0, 0);
+      avatarSilCtx.globalCompositeOperation = "source-in";
+      avatarSilCtx.fillStyle = `rgb(${or}, ${og}, ${ob})`;
+      avatarSilCtx.fillRect(0, 0, W, H);
+      avatarSilCtx.globalCompositeOperation = "source-over";
+
+      // 피격 틴트는 몸체 레이어에만 적용
+      if (hurtFlash > 0) {
+        const t = clamp(hurtFlash * 2.8, 0, 0.65);
+        avatarBodyCtx.globalCompositeOperation = "source-atop";
+        avatarBodyCtx.fillStyle = `rgba(255, 77, 77, ${t})`;
+        avatarBodyCtx.fillRect(0, 0, W, H);
+        avatarBodyCtx.globalCompositeOperation = "source-over";
+      }
+
+      // 최종 합성: 외곽선(뒤) -> 몸체(앞)
+      avatarCtx.clearRect(0, 0, W, H);
+      avatarCtx.drawImage(avatarSilCanvas, -1, 0);
+      avatarCtx.drawImage(avatarSilCanvas, 1, 0);
+      avatarCtx.drawImage(avatarSilCanvas, 0, -1);
+      avatarCtx.drawImage(avatarSilCanvas, 0, 1);
+      avatarCtx.drawImage(avatarBodyCanvas, 0, 0);
+    }
+
+    const AV_PAL = {
+      outline: [20, 24, 18],      // #141812
+      hood: "#2b59c3",
+      hoodDark: "#1b3a8a",
+      hoodLight: "#5cc8ff",
+      gold: "#ffd43b",
+      goldDark: "#d49b1a",
+      skin: "#ffd8a8",
+      skinShade: "#e6b482",
+      blush: "#ff9e9e",
+      eye: "#12151a",
+      white: "#ffffff",
+      scarf: "#e03131",
+      scarfLight: "#ff6b6b",
+      scarfDark: "#a61e1e",
+      tunic: "#2268b8",
+      tunicDark: "#1b3a8a",
+      tunicLight: "#3b84d9",
+      belt: "#5c3a21",
+      boot: "#5c3a21",
+      bootDark: "#3e2513",
+      staffWood: "#7a4e2a",
+      staffDark: "#4e3018",
+      crystal: "#3bc9db",
+      crystalCore: "#e3fafc"
+    };
+
+    function pxRect(g, x, y, w, h, color) {
+      g.fillStyle = color;
+      g.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
+    }
+
+    function pxEllipse(g, cx, cy, rx, ry, color) {
+      g.fillStyle = color;
+      const x0 = Math.floor(cx - rx);
+      const x1 = Math.ceil(cx + rx);
+      const y0 = Math.floor(cy - ry);
+      const y1 = Math.ceil(cy + ry);
+      const rx2 = rx * rx;
+      const ry2 = ry * ry;
+      for (let py = y0; py <= y1; py++) {
+        for (let px = x0; px <= x1; px++) {
+          const dx = px - cx;
+          const dy = py - cy;
+          if ((dx * dx) / rx2 + (dy * dy) / ry2 <= 1.0) {
+            g.fillRect(px, py, 1, 1);
+          }
+        }
+      }
+    }
+
+    function pxLine(g, x0, y0, x1, y1, color, size = 1) {
+      g.fillStyle = color;
+      const ix0 = Math.round(x0);
+      const iy0 = Math.round(y0);
+      const ix1 = Math.round(x1);
+      const iy1 = Math.round(y1);
+      const dx = Math.abs(ix1 - ix0);
+      const dy = Math.abs(iy1 - iy0);
+      const sx = ix0 < ix1 ? 1 : -1;
+      const sy = iy0 < iy1 ? 1 : -1;
+      let err = dx - dy;
+      let cx = ix0;
+      let cy = iy0;
+      const half = Math.floor(size / 2);
+      while (true) {
+        g.fillRect(cx - half, cy - half, size, size);
+        if (cx === ix1 && cy === iy1) break;
+        const e2 = 2 * err;
+        if (e2 > -dy) { err -= dy; cx += sx; }
+        if (e2 < dx) { err += dx; cy += sy; }
+      }
+    }
+
+    // Automatic 1px dark silhouette outline pass via ImageData (4-neighbor check)
+    function applyPixelOutline(g, w, h, hurtFlash) {
+      const img = g.getImageData(0, 0, w, h);
+      const data = img.data;
+      const alphaCopy = new Uint8Array(w * h);
+
+      for (let i = 0; i < w * h; i++) {
+        alphaCopy[i] = data[i * 4 + 3];
+      }
+
+      const [or, og, ob] = AV_PAL.outline;
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const idx = y * w + x;
+          const pIdx = idx * 4;
+          if (alphaCopy[idx] === 0) {
+            const hasNeighbor =
+              (x > 0 && alphaCopy[idx - 1] > 128) ||
+              (x < w - 1 && alphaCopy[idx + 1] > 128) ||
+              (y > 0 && alphaCopy[idx - w] > 128) ||
+              (y < h - 1 && alphaCopy[idx + w] > 128);
+            if (hasNeighbor) {
+              data[pIdx] = or;
+              data[pIdx + 1] = og;
+              data[pIdx + 2] = ob;
+              data[pIdx + 3] = 255;
+            }
+          } else if (hurtFlash > 0) {
+            // Clean red hurt tint on opaque body pixels
+            const t = clamp(hurtFlash * 2.8, 0, 0.65);
+            data[pIdx] = Math.round(data[pIdx] * (1 - t) + 255 * t);
+            data[pIdx + 1] = Math.round(data[pIdx + 1] * (1 - t) + 77 * t);
+            data[pIdx + 2] = Math.round(data[pIdx + 2] * (1 - t) + 77 * t);
+          }
+        }
+      }
+      g.putImageData(img, 0, 0);
+    }
+
+    function renderArticulatedPlayer(mainCtx, p) {
+      const skinColors = equippedSkinData().colors;
+      Object.assign(AV_PAL, skinColors);
+      const staffTint = shopData.staffLevel >= 4 ? "#ffd43b" : shopData.staffLevel >= 2 ? "#9775fa" : "#7a4e2a";
+      AV_PAL.staffWood = staffTint;
+      AV_PAL.crystal = shopData.staffLevel >= 5 ? "#fff3bf" : shopData.staffLevel >= 3 ? "#da77f2" : (skinColors.crystal || "#3bc9db");
+      const g = avatarBodyCtx;
+      g.clearRect(0, 0, AVATAR_W, AVATAR_H);
+
+      // Anchor in virtual pixel buffer: feet ground center at (24, 41)
+      const cx = 24;
+      const gy = 41;
+
+      const bodyAng = p.bodyAngle;
+      const headAng = p.headAngle;
+      const moveAng = p.moveAngle;
+      const isMoving = p.moveBlend > 0.05;
+      const mb = p.moveBlend; // 0 (idle) -> 1 (full walk)
+
+      // Idle breathing & double-frequency walk bounce
+      const breath = Math.sin(p.breathTimer * 2.4);
+      const headBreath = Math.sin(p.breathTimer * 2.4 - 0.35);
+      const walkBounce = -Math.abs(Math.sin(p.walkPhase)) * 0.77 * mb;
+
+      // Cast 2-stage motion: crisp wind-up (0.20..0.15) -> forward thrust (0.15..0)
+      let castThrust = 0;
+      let castRecoil = 0;
+      if (p.castTimer > 0) {
+        const progress = 1 - p.castTimer / 0.22;
+        if (progress < 0.25) {
+          castThrust = -progress * 4 * 0.315; // quick wind-up back
+        } else {
+          const t = (progress - 0.25) / 0.75;
+          castThrust = Math.sin((1 - t) * Math.PI * 0.5) * 0.805;
+          castRecoil = Math.sin(t * Math.PI) * 0.77;
+        }
+      }
+
+      // Subtle forward lean along velocity + hurt knockback tilt
+      const leanX = p.leanX - Math.cos(p.castAngle) * castRecoil * 0.7;
+      const bodyY = gy - 11 + walkBounce + breath * 0.245 * (1 - mb);
+      const headY = bodyY - 9.2 + headBreath * 0.315 * (1 - mb) + walkBounce * 0.25;
+
+      // 3D cylindrical orientation helpers (screen +Y is front/down, -Y is back/up)
+      const sinBody = Math.sin(bodyAng);
+      const cosBody = Math.cos(bodyAng);
+      const sinHead = Math.sin(headAng);
+      const cosHead = Math.cos(headAng);
+      const facingDown = sinHead > -0.25;
+
+      // Stride vectors aligned with movement direction (Y-foreshortened for 2.5D top-down)
+      const strideDirX = Math.cos(moveAng);
+      const strideDirY = Math.sin(moveAng) * 0.52;
+
+      // Hip & shoulder cylindrical projections
+      const hipHalfW = 2.6;
+      const lHipAng = bodyAng - Math.PI / 2;
+      const rHipAng = bodyAng + Math.PI / 2;
+      const lHipX = cx + Math.cos(lHipAng) * hipHalfW;
+      const lHipDepth = Math.sin(lHipAng);
+      const rHipX = cx + Math.cos(rHipAng) * hipHalfW;
+      const rHipDepth = Math.sin(rHipAng);
+
+      // Elliptical walk cycle for left & right feet
+      const lLegSin = Math.sin(p.walkPhase);
+      const lLegCos = Math.cos(p.walkPhase);
+      const rLegSin = Math.sin(p.walkPhase + Math.PI);
+      const rLegCos = Math.cos(p.walkPhase + Math.PI);
+
+      const strideAmp = 2.1 * mb;
+      const lFootX = lHipX + strideDirX * lLegCos * strideAmp;
+      const lFootLift = Math.max(0, lLegSin) * 1.54 * mb;
+      const lFootY = gy + strideDirY * lLegCos * strideAmp - lFootLift;
+
+      const rFootX = rHipX + strideDirX * rLegCos * strideAmp;
+      const rFootLift = Math.max(0, rLegSin) * 1.54 * mb;
+      const rFootY = gy + strideDirY * rLegCos * strideAmp - rFootLift;
+
+      // Shoulders (counter-phase arm swing)
+      const shHalfW = 4.2;
+      const lShX = cx + leanX + Math.cos(lHipAng) * shHalfW;
+      const lShY = bodyY - 2.2;
+      const lShDepth = Math.sin(lHipAng);
+
+      const rShX = cx + leanX + Math.cos(rHipAng) * shHalfW;
+      const rShY = bodyY - 2.2;
+      const rShDepth = Math.sin(rHipAng);
+
+      // Left arm swings opposite to left leg (in phase with right leg)
+      const lArmSwing = rLegCos * 1.96 * mb;
+      const lHandX = lShX + strideDirX * lArmSwing + Math.cos(lHipAng) * 0.8;
+      const lHandY = lShY + 4.4 + strideDirY * lArmSwing * 0.6 - Math.abs(lArmSwing) * 0.25;
+
+      // Right arm holds the Arcane Staff
+      const rArmSwing = lLegCos * 1.75 * mb;
+      const castDirX = Math.cos(p.castAngle);
+      const castDirY = Math.sin(p.castAngle) * 0.65;
+      const rHandX = rShX + strideDirX * rArmSwing * (1 - Math.abs(castThrust) * 0.5) + castDirX * castThrust * 4.8 + Math.cos(rHipAng) * 1.1;
+      const rHandY = rShY + 4.0 + strideDirY * rArmSwing * 0.5 + castDirY * castThrust * 3.8 + breath * 0.245 * (1 - mb);
+
+      // Collect Z-sorted drawables
+      const drawList = [];
+
+      // 1. Left Leg & Boot
+      drawList.push({
+        depth: lHipDepth - 0.1 + (lFootY - gy) * 0.08,
+        draw: () => {
+          pxLine(g, lHipX + leanX * 0.4, bodyY + 4, lFootX, lFootY - 2, AV_PAL.tunicDark, 2);
+          pxRect(g, lFootX - 1.5, lFootY - 2.5, 3.2, 2.5, AV_PAL.boot);
+          pxRect(g, lFootX - 1.5, lFootY - 0.5, 3.2, 1, AV_PAL.bootDark);
+        }
+      });
+
+      // 2. Right Leg & Boot
+      drawList.push({
+        depth: rHipDepth - 0.1 + (rFootY - gy) * 0.08,
+        draw: () => {
+          pxLine(g, rHipX + leanX * 0.4, bodyY + 4, rFootX, rFootY - 2, AV_PAL.tunicDark, 2);
+          pxRect(g, rFootX - 1.5, rFootY - 2.5, 3.2, 2.5, AV_PAL.boot);
+          pxRect(g, rFootX - 1.5, rFootY - 0.5, 3.2, 1, AV_PAL.bootDark);
+        }
+      });
+
+      // 3. Torso (Tapered shoulders, royal blue mage tunic, gold emblem, belt & buckle)
+      drawList.push({
+        depth: 0,
+        draw: () => {
+          const torsoW = 7 + 2 * Math.abs(sinBody); // foreshortens in side profile
+          const halfW = torsoW / 2;
+          const tx = cx + leanX;
+          // Flared tunic hem
+          pxRect(g, tx - halfW - 0.6, bodyY + 2.5, torsoW + 1.2, 3.2, AV_PAL.tunicDark);
+          pxRect(g, tx - halfW, bodyY - 3.2, torsoW, 6.2, AV_PAL.tunic);
+          // Shoulder highlight
+          pxRect(g, tx - halfW + 1, bodyY - 3.2, torsoW - 2, 1.5, AV_PAL.tunicLight);
+          // Brown leather belt
+          pxRect(g, tx - halfW - 0.2, bodyY + 1.2, torsoW + 0.4, 1.6, AV_PAL.belt);
+          // Front details (gold chest emblem & belt buckle) when not facing straight up
+          if (sinBody > -0.35) {
+            const frontShift = cosBody * (halfW * 0.55);
+            pxRect(g, tx + frontShift - 1, bodyY - 1.2, 2, 2, AV_PAL.gold);
+            pxRect(g, tx + frontShift - 1, bodyY + 1.2, 2, 1.6, AV_PAL.gold);
+          }
+        }
+      });
+
+      // 4. Left Arm (Free hand)
+      drawList.push({
+        depth: lShDepth * 1.15,
+        draw: () => {
+          pxLine(g, lShX, lShY, lHandX, lHandY, AV_PAL.tunic, 2);
+          pxRect(g, lHandX - 1, lHandY - 1, 2, 2, AV_PAL.skin);
+        }
+      });
+
+      // 5. Right Arm + Arcane Staff
+      const staffDepth = p.castTimer > 0 ? Math.sin(p.castAngle) * 1.6 : rShDepth * 1.2 + 0.15;
+      drawList.push({
+        depth: staffDepth,
+        draw: () => {
+          // Arm & hand
+          pxLine(g, rShX, rShY, rHandX, rHandY, AV_PAL.tunic, 2);
+          pxRect(g, rHandX - 1, rHandY - 1, 2, 2, AV_PAL.skin);
+
+          // Staff orientation: upright with gentle tilt while idle/walking, aimed toward castAngle when casting
+          let staffTiltX = cosBody * 0.22;
+          let staffTiltY = -1.0;
+          if (p.castTimer > 0) {
+            staffTiltX = castDirX * 0.85;
+            staffTiltY = castDirY * 0.85 - 0.35;
+          }
+          const lenNorm = Math.hypot(staffTiltX, staffTiltY) || 1;
+          const sx = staffTiltX / lenNorm;
+          const sy = staffTiltY / lenNorm;
+
+          const baseX = rHandX - sx * 5;
+          const baseY = rHandY - sy * 5;
+          const tipX = rHandX + sx * 10.5;
+          const tipY = rHandY + sy * 10.5;
+
+          // Wood shaft
+          pxLine(g, baseX, baseY, tipX, tipY, AV_PAL.staffWood, 1);
+          // Gold collar
+          pxRect(g, tipX - sx * 2 - 1, tipY - sy * 2 - 1, 2, 2, AV_PAL.gold);
+          // Glowing cyan crystal tip (enlarges on spell cast)
+          const cryR = p.castTimer > 0 ? 2.6 : 1.9;
+          pxEllipse(g, tipX, tipY, cryR, cryR, AV_PAL.crystal);
+          pxRect(g, tipX - 0.5, tipY - 0.5, 1.5, 1.5, AV_PAL.crystalCore);
+        }
+      });
+
+      // 6. Trailing 4-Node Spring-Physics Crimson Scarf
+      // In back view (facingUp), scarf drapes prominently in front of torso/head; in front view, behind torso
+      const scarfDepth = facingDown ? -0.65 : 1.35;
+      drawList.push({
+        depth: scarfDepth,
+        draw: () => {
+          const nodes = p.scarfNodes;
+          for (let i = 0; i < nodes.length - 1; i++) {
+            const n0 = nodes[i];
+            const n1 = nodes[i + 1];
+            const x0 = cx + (n0.x - p.x) / AVATAR_SCALE;
+            const y0 = bodyY - 3.2 + (n0.y - p.y) / AVATAR_SCALE;
+            const x1 = cx + (n1.x - p.x) / AVATAR_SCALE;
+            const y1 = bodyY - 3.2 + (n1.y - p.y) / AVATAR_SCALE;
+            pxLine(g, x0, y0, x1, y1, i === 0 ? AV_PAL.scarfLight : AV_PAL.scarf, i < 2 ? 3 : 2);
+          }
+        }
+      });
+
+      // 7. Neck Scarf Collar (always cleanly separates head from torso)
+      drawList.push({
+        depth: 0.45,
+        draw: () => {
+          const nx = cx + leanX;
+          pxRect(g, nx - 3.6, bodyY - 4.4, 7.2, 2.2, AV_PAL.scarf);
+          pxRect(g, nx - 2.6, bodyY - 4.4, 5.2, 1, AV_PAL.scarfLight);
+        }
+      });
+
+      // 8. SD Head (~12x12 virtual px) + Blue Mage Hood + Eyes + Blinking
+      drawList.push({
+        depth: 0.6,
+        draw: () => {
+          const hx = cx + leanX * 1.15;
+          const hy = headY;
+
+          // Hood tail bobbing with inertia opposite to facing
+          const tailX = hx - cosHead * 5.2;
+          const tailY = hy - 2.2 + Math.sin(p.walkPhase * 2) * 0.7 * mb + breath * 0.4;
+          pxEllipse(g, tailX, tailY, 2.6, 2.2, AV_PAL.hoodDark);
+
+          if (facingDown) {
+            // Back/outer hood volume
+            pxEllipse(g, hx, hy - 0.6, 6.2, 6.0, AV_PAL.hood);
+            pxEllipse(g, hx - 1.2, hy - 2.8, 3.6, 2.4, AV_PAL.hoodLight);
+
+            // Golden hood trim framing face
+            pxEllipse(g, hx + cosHead * 1.1, hy + 0.5, 4.9, 4.5, AV_PAL.gold);
+
+            // Warm SD Face
+            const fx = hx + cosHead * 1.3;
+            const fy = hy + 0.8 + sinHead * 0.5;
+            pxEllipse(g, fx, fy, 4.3, 3.9, AV_PAL.skin);
+            // Subtle chin shade
+            pxRect(g, fx - 2.5, fy + 2.5, 5, 1.2, AV_PAL.skinShade);
+
+            // Eyes shifted smoothly by headAngle
+            const eyeCenterX = fx + cosHead * 1.4;
+            const eyeY = fy - 0.2 + sinHead * 0.7;
+            const eyeSpread = 2.0 * (0.65 + 0.35 * Math.abs(sinHead));
+            const isBlinking = p.blinkTimer > 0;
+
+            // Left & Right Eyes
+            const leftEyeX = eyeCenterX - eyeSpread;
+            const rightEyeX = eyeCenterX + eyeSpread;
+
+            if (isBlinking) {
+              pxRect(g, leftEyeX - 0.8, eyeY + 0.5, 1.8, 1, AV_PAL.eye);
+              pxRect(g, rightEyeX - 0.8, eyeY + 0.5, 1.8, 1, AV_PAL.eye);
+            } else {
+              // Eye sockets + 1px white highlight
+              pxRect(g, leftEyeX - 0.6, eyeY - 0.6, 1.5, 2.2, AV_PAL.eye);
+              pxRect(g, leftEyeX - 0.4, eyeY - 0.5, 1, 1, AV_PAL.white);
+
+              pxRect(g, rightEyeX - 0.6, eyeY - 0.6, 1.5, 2.2, AV_PAL.eye);
+              pxRect(g, rightEyeX - 0.4, eyeY - 0.5, 1, 1, AV_PAL.white);
+            }
+
+            // Rosy blush pixels in front/3-4 views
+            if (sinHead > 0.1) {
+              pxRect(g, leftEyeX - 1.2, eyeY + 1.6, 1.2, 1, AV_PAL.blush);
+              pxRect(g, rightEyeX + 0.4, eyeY + 1.6, 1.2, 1, AV_PAL.blush);
+            }
+          } else {
+            // FULL BACK VIEW: Back of blue mage hood + golden trim + pointed crown
+            pxEllipse(g, hx, hy - 0.5, 6.2, 5.9, AV_PAL.hood);
+            pxEllipse(g, hx, hy - 2.6, 4.2, 2.6, AV_PAL.hoodLight);
+            pxEllipse(g, hx, hy + 2.2, 5.2, 2.4, AV_PAL.hoodDark);
+            // Gold trim along lower hood edge
+            pxRect(g, hx - 4.5, hy + 3.6, 9, 1.2, AV_PAL.gold);
+          }
+        }
+      });
+
+      // Sort all body parts by 3D depth (back to front)
+      drawList.sort((a, b) => a.depth - b.depth);
+      for (let i = 0; i < drawList.length; i++) {
+        drawList[i].draw();
+      }
+
+      // Apply automatic 1px dark silhouette outline pass (+ hurt tint if hit)
+      applyOutlineStamp(p.hurtFlash);
+
+      // Draw Grounded Elliptical Pixel Shadow beneath feet (shrinks slightly with walk bounce)
+      const shadowScale = 1 + walkBounce * 0.04;
+      const sx = Math.floor(p.x);
+      const sy = Math.floor(p.y + 18);
+      mainCtx.fillStyle = "rgba(14, 24, 12, 0.48)";
+      mainCtx.fillRect(
+        Math.floor(sx - 15 * shadowScale),
+        sy,
+        Math.floor(30 * shadowScale),
+        7
+      );
+
+      // Draw crisp scaled virtual pixel buffer onto main canvas with squash-and-stretch
+      const drawW = Math.round(AVATAR_W * AVATAR_SCALE * p.scaleX);
+      const drawH = Math.round(AVATAR_H * AVATAR_SCALE * p.scaleY);
+      const anchorOffsetY = (gy / AVATAR_H) * drawH;
+      mainCtx.drawImage(
+        avatarCanvas,
+        Math.floor(p.x - drawW / 2),
+        Math.floor(p.y + 21 - anchorOffsetY),
+        drawW,
+        drawH
+      );
+    }
+
+    // Deterministic Meadow Landmarks (dirt patches, wildflower beds & rocks)
+    const MEADOW_DECOR = (() => {
+      const items = [];
+      let s = 90210;
+      const rnd = () => {
+        s = (s * 16807) % 2147483647;
+        return (s - 1) / 2147483646;
+      };
+      for (let i = 0; i < 165; i++) {
+        const roll = rnd();
+        items.push({
+          x: 150 + rnd() * (WORLD_W - 300),
+          y: 150 + rnd() * (WORLD_H - 300),
+          type: roll < 0.4 ? "dirt" : roll < 0.8 ? "flowers" : "stone",
+          w: 44 + Math.floor(rnd() * 64),
+          h: 34 + Math.floor(rnd() * 48)
+        });
+      }
+      return items;
+    })();
+
+    // =========================================================
+    // GAME STATE & AUDIO
+    // =========================================================
+    let lang = "ko";
+    let autoAim = true;
+    let soundOn = true;
+    let paused = false;
+    let running = false;
+    let isPointerDown = false;
+    // 화살표 키 이동 (WASD는 타자 입력과 겹쳐서 사용하지 않음)
+    const heldKeys = new Set();
+    const ARROW_KEYS = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"];
+    let isComposing = false;
+    let suppressInput = false;
+
+    let audioCtx = null;
+    function playSfx(freq, dur = 0.06, type = "square", vol = 0.045, slideTo = null) {
+      if (!soundOn) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + dur);
+      } catch (_) {}
+    }
+
+    // =========================================================
+    // WAVE SYSTEM (10초 생성 -> 전멸 시 클리어 -> 10초 휴식 -> 반복)
+    // =========================================================
+    const WAVE_SPAWN_TIME = 10;  // 생성 구간 길이(초)
+    const WAVE_REST_TIME = 10;   // 클리어 후 휴식(초)
+    const WAVE_START_DELAY = 3;  // 게임 시작 후 첫 웨이브 준비(초)
+
+    let waveBannerTimer = null;
+    function showWaveBanner(title, sub) {
+      waveBannerEl.innerHTML = `${title}<small>${sub}</small>`;
+      waveBannerEl.classList.add("show");
+      clearTimeout(waveBannerTimer);
+      waveBannerTimer = setTimeout(() => waveBannerEl.classList.remove("show"), 2200);
+    }
+
+    function waveCountFor(w) {
+      return 6 + (w - 1) * 3;
+    }
+
+    function updateWave(dt) {
+      const W = state.wave;
+
+      if (W.phase === "rest") {
+        W.timer -= dt;
+        if (W.timer <= 0) {
+          W.phase = "spawn";
+          W.t = 0;
+          W.spawned = 0;
+          W.count = waveCountFor(W.num);
+          if (W.num % 5 === 0) {
+            spawnBoss(W.num);
+            showWaveBanner(`WAVE ${W.num} · BOSS`, "보스 등장! 예고 신호를 보고 피하세요");
+          } else {
+            showWaveBanner(`WAVE ${W.num}`, `${W.count}마리가 ${WAVE_SPAWN_TIME}초 동안 나타납니다`);
+          }
+        }
+        return;
+      }
+
+      if (W.phase === "spawn") {
+        W.t += dt;
+        const interval = WAVE_SPAWN_TIME / W.count;
+        // Keep at most 90 living enemies on the field. Unspawned enemies
+        // remain queued and appear as slots become available.
+        while (W.spawned < W.count && W.spawned * interval <= W.t) {
+          const activeCount = state.enemies.reduce((n, e) => n + (!e.dead && e.hp > 0 ? 1 : 0), 0);
+          if (activeCount >= 90) break;
+          spawnEnemy(W.num);
+          W.spawned += 1;
+        }
+        if (W.t >= WAVE_SPAWN_TIME && W.spawned >= W.count) {
+          W.phase = "fight";
+        }
+        return;
+      }
+
+      // fight: 전부 처치하면 클리어
+      if (W.phase === "fight" && state.enemies.length === 0) {
+        W.phase = "rest";
+        W.timer = WAVE_REST_TIME;
+        showWaveBanner(`WAVE ${W.num} 클리어!`, `${WAVE_REST_TIME}초 뒤 WAVE ${W.num + 1} 시작`);
+        W.num += 1;
+        state.augSource = "웨이브 클리어";
+        state.pendingLevelUps += 1;
+        if (state.pendingAugments.length === 0) offerAugments();
+      }
+    }
+
+    // =========================================================
+    // TERRAIN: 물웅덩이(이속 50%) + 고저차 언덕(시각 효과)
+    // =========================================================
+    function hexTo32(h) {
+      const n = parseInt(h.slice(1), 16);
+      return (255 << 24) | ((n & 255) << 16) | (((n >> 8) & 255) << 8) | ((n >> 16) & 255);
+    }
+
+    // 1/4 해상도로 픽셀 단위로 구워서 4배 확대 → 도트 느낌의 불규칙한 덩어리
+    function bakeBlobSprite(rx, ry, layers, seed, extraBottom) {
+      const S = 4;
+      const rxp = rx / S;
+      const ryp = ry / S;
+      const w = Math.ceil(rxp * 2 * 1.14) + 4;
+      const h = Math.ceil(ryp * 2 * 1.14) + 4 + extraBottom;
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const g = c.getContext("2d");
+      const img = g.createImageData(w, h);
+      const buf = new Uint32Array(img.data.buffer);
+      const cx = w / 2;
+      const cy = (h - extraBottom) / 2;
+      for (const L of layers) {
+        const col = hexTo32(L.color);
+        const oy = L.dy || 0;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const nx = (x + 0.5 - cx) / rxp;
+            const ny = (y + 0.5 - cy - oy) / ryp;
+            const th = Math.atan2(ny, nx);
+            const wob = 1 + 0.07 * Math.sin(3 * th + seed) + 0.05 * Math.sin(5 * th + seed * 1.7);
+            if (Math.hypot(nx, ny) <= L.k * wob) buf[y * w + x] = col;
+          }
+        }
+      }
+      g.putImageData(img, 0, 0);
+      return c;
+    }
+
+    let lastPonds = [];
+    function buildPonds() {
+      const list = [];
+      const sizes = [38, 46, 58, 72, 90, 112, 140, 170];
+      let tries = 0;
+      while (list.length < 18 && tries < 3000) {
+        tries++;
+        const base = sizes[Math.floor(Math.pow(Math.random(), 1.6) * sizes.length)];
+        const rx = base * (0.85 + Math.random() * 0.3);
+        const ry = rx * (0.55 + Math.random() * 0.3);
+        const x = 220 + Math.random() * (WORLD_W - 440);
+        const y = 220 + Math.random() * (WORLD_H - 440);
+        if (Math.hypot(x - WORLD_W / 2, y - WORLD_H / 2) < rx + 180) continue;
+        if (list.some((o) => Math.hypot(o.x - x, o.y - y) < (rx + o.rx) * 1.05)) continue;
+        const spr = bakeBlobSprite(rx, ry, [
+          { color: "#8a7f52", k: 1.0 },
+          { color: "#3f93b8", k: 0.9 },
+          { color: "#2b78a6", k: 0.74 },
+          { color: "#215f8c", k: 0.45 }
+        ], Math.random() * 6.28, 0);
+        list.push({ x, y, rx, ry, spr, ex: 0 });
+      }
+      lastPonds = list;
+      return list;
+    }
+
+    function buildHills() {
+      const list = [];
+      let tries = 0;
+      while (list.length < 9 && tries < 2000) {
+        tries++;
+        const rx = 130 + Math.random() * 130;
+        const ry = rx * (0.5 + Math.random() * 0.2);
+        const x = 260 + Math.random() * (WORLD_W - 520);
+        const y = 260 + Math.random() * (WORLD_H - 520);
+        if (lastPonds.some((o) => Math.hypot(o.x - x, o.y - y) < (rx + o.rx) * 0.95)) continue;
+        if (list.some((o) => Math.hypot(o.x - x, o.y - y) < (rx + o.rx) * 0.9)) continue;
+        const spr = bakeBlobSprite(rx, ry, [
+          { color: "#1c3416", k: 1.0, dy: 4 },
+          { color: "#5f9a4a", k: 1.0 },
+          { color: "#3d7a33", k: 0.93 },
+          { color: "#478a3a", k: 0.62 }
+        ], Math.random() * 6.28, 5);
+        list.push({ x, y, rx, ry, spr, ex: 5 });
+      }
+      return list;
+    }
+
+    function inWater(x, y) {
+      if (!state) return false;
+      const ps = state.ponds;
+      for (let i = 0; i < ps.length; i++) {
+        const nx = (x - ps[i].x) / (ps[i].rx * 0.92);
+        const ny = (y - ps[i].y) / (ps[i].ry * 0.92);
+        if (nx * nx + ny * ny <= 1) return true;
+      }
+      return false;
+    }
+
+    function drawTerrainBlob(o) {
+      const cam = state.camera;
+      if (o.x + o.rx * 1.2 < cam.x || o.x - o.rx * 1.2 > cam.x + viewW) return;
+      if (o.y + o.ry * 1.2 < cam.y || o.y - o.ry * 1.2 > cam.y + viewH) return;
+      const w = o.spr.width * 4;
+      const h = o.spr.height * 4;
+      ctx.drawImage(o.spr, Math.floor(o.x - w / 2), Math.floor(o.y - (h - o.ex * 4) / 2), w, h);
+    }
+
+    function bakeMiniTerrain() {
+      const c = document.createElement("canvas");
+      c.width = miniCanvas.width;
+      c.height = miniCanvas.height;
+      const g = c.getContext("2d");
+      const sx = c.width / WORLD_W;
+      const sy = c.height / WORLD_H;
+      g.fillStyle = "#26471f";
+      g.fillRect(0, 0, c.width, c.height);
+      g.lineWidth = 1;
+      g.strokeStyle = "#5f9a4a";
+      g.fillStyle = "#3d7a33";
+      state.hills.forEach((h) => {
+        g.beginPath();
+        g.ellipse(h.x * sx, h.y * sy, h.rx * sx, h.ry * sy, 0, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      });
+      g.fillStyle = "#3a8fc0";
+      state.ponds.forEach((p) => {
+        g.beginPath();
+        g.ellipse(p.x * sx, p.y * sy, Math.max(1.5, p.rx * sx), Math.max(1.2, p.ry * sy), 0, 0, Math.PI * 2);
+        g.fill();
+      });
+      g.fillStyle = "#12301a";
+      state.obstacles.forEach((o) => {
+        g.fillRect(Math.floor(o.x * sx) - 1, Math.floor(o.y * sy) - 1, 2, 2);
+      });
+      return c;
+    }
+
+    // =========================================================
+    // OBSTACLE TREES (장애물 나무: 플레이어·적은 막히고, 화살은 통과)
+    // =========================================================
+    const OBSTACLE_COUNT = 70;
+    const OBSTACLE_MIN_GAP = 115;   // 나무끼리 최소 간격
+    const OBSTACLE_SAFE_R = 260;    // 시작 지점 주변은 비워 둠
+    const TREE_COLL_R = 16;         // 나무 밑동 충돌 반경
+
+    function buildObstacles() {
+      const list = [];
+      const tw = SPRITES.tree.width;
+      const th = SPRITES.tree.height;
+      let tries = 0;
+      while (list.length < OBSTACLE_COUNT && tries < 4000) {
+        tries++;
+        const x = 160 + Math.random() * (WORLD_W - 320);
+        const y = 160 + Math.random() * (WORLD_H - 320);
+        if (Math.hypot(x - WORLD_W / 2, y - WORLD_H / 2) < OBSTACLE_SAFE_R) continue;
+        if (lastPonds.some((pd) => ((x - pd.x) / (pd.rx + 24)) ** 2 + ((y - pd.y) / (pd.ry + 24)) ** 2 < 1)) continue;
+        if (list.some((o) => Math.hypot(o.x - x, o.y - y) < OBSTACLE_MIN_GAP)) continue;
+        list.push({ x, y, cy: y - 6, w: tw, h: th });
+      }
+      return list;
+    }
+
+    // 원형 객체(플레이어/적)를 나무 밖으로 밀어냄
+    function resolveObstacles(obj, radius) {
+      if (!state) return;
+      const obs = state.obstacles;
+      for (let i = 0; i < obs.length; i++) {
+        const o = obs[i];
+        const dx = obj.x - o.x;
+        const dy = obj.y - o.cy;
+        const minD = radius + TREE_COLL_R;
+        const dSq = dx * dx + dy * dy;
+        if (dSq < minD * minD) {
+          const d = Math.sqrt(dSq) || 0.001;
+          const push = minD - d;
+          obj.x += (dx / d) * push;
+          obj.y += (dy / d) * push;
+        }
+      }
+    }
+
+    // front=false: 플레이어보다 위(뒤)에 있는 나무, front=true: 아래(앞)에 있는 나무
+    function drawObstacles(front) {
+      const p = state.player;
+      const cam = state.camera;
+      for (const o of state.obstacles) {
+        if (o.x + o.w / 2 < cam.x - 40 || o.x - o.w / 2 > cam.x + viewW + 40) continue;
+        if (o.y + 4 < cam.y - 40 || o.y - o.h > cam.y + viewH + 40) continue;
+        if ((o.y > p.y) !== front) continue;
+        ctx.drawImage(SPRITES.tree, Math.floor(o.x - o.w / 2), Math.floor(o.y + 4 - o.h));
+      }
+    }
+
+    let state = null;
+    function initState() {
+      const startX = WORLD_W / 2;
+      const startY = WORLD_H / 2;
+      state = {
+        player: {
+          x: startX,
+          y: startY,
+          targetX: startX,
+          targetY: startY,
+          vx: 0,
+          vy: 0,
+          // Articulated SD Rig angles & motion state
+          moveAngle: Math.PI / 2,
+          aimAngle: Math.PI / 2,
+          castAngle: Math.PI / 2,
+          headAngle: Math.PI / 2,
+          bodyAngle: Math.PI / 2,
+          walkPhase: 0,
+          prevWalkSin: 0,
+          moveBlend: 0,
+          breathTimer: 0,
+          blinkCooldown: 3.2,
+          blinkTimer: 0,
+          leanX: 0,
+          scaleX: 1,
+          scaleY: 1,
+          scarfNodes: [
+            { x: startX, y: startY },
+            { x: startX, y: startY + 6 },
+            { x: startX, y: startY + 12 },
+            { x: startX, y: startY + 18 }
+          ],
+          castTimer: 0,
+          invulnTimer: 0,
+          hurtFlash: 0,
+          speed: 215,
+          hp: 100,
+          maxHp: 100,
+          regen: 0,
+          dmg: 26,
+          critChance: 0.05,
+          magnet: 145,
+          lv: 1,
+          exp: 0,
+          nextExp: 50,
+          kills: 0,
+          score: 0,
+          augments: {}
+        },
+        camera: {
+          x: startX - viewW / 2,
+          y: startY - viewH / 2,
+          shake: 0
+        },
+        mouseScreen: { x: viewW / 2, y: viewH / 2 },
+        deck: [],
+        enemies: [],
+        projectiles: [],
+        enemyArrows: [],
+        gems: [],
+        lightnings: [],
+        explosions: [],
+        castRings: [],
+        particles: [],
+        floatTexts: [],
+        pendingAugments: [],
+        pendingLevelUps: 0,
+        ponds: buildPonds(),
+        hills: buildHills(),
+        miniTerrain: null,
+        obstacles: buildObstacles(),
+        wave: { num: 1, phase: "rest", timer: WAVE_START_DELAY, t: 0, spawned: 0, count: 0 },
+        spawnTimer: 0.45,
+        elapsed: 0,
+        gameOver: false
+      };
+      fillWordDeck();
+      updateCamera();
+      renderAugmentStrip();
+      updateHud();
+      showWaveBanner("WAVE 1", "곧 시작합니다");
+    }
+
+    function updateCamera() {
+      const p = state.player;
+      state.camera.x = WORLD_W <= viewW ? (WORLD_W - viewW) / 2 : clamp(p.x - viewW / 2, 0, WORLD_W - viewW);
+      state.camera.y = WORLD_H <= viewH ? (WORLD_H - viewH) / 2 : clamp(p.y - viewH / 2, 0, WORLD_H - viewH);
+    }
+
+    // =========================================================
+    // GLOBAL REGENERATING WORD DECK & CLEAN IME HANDLING
+    // =========================================================
+    function wordPool() {
+      const lv = state ? state.player.lv : 1;
+      const t = WORDS[lang];
+      if (lv < 4) return t.easy;
+      if (lv < 9) return t.easy.concat(t.mid);
+      return t.mid.concat(t.hard);
+    }
+
+    function pickNextWord(excludeSet) {
+      const pool = wordPool();
+      const candidates = pool.filter((w) => !excludeSet.has(w));
+      const list = candidates.length > 0 ? candidates : pool;
+      return list[Math.floor(Math.random() * list.length)];
+    }
+
+    function fillWordDeck() {
+      const used = new Set(state.deck);
+      while (state.deck.length < DECK_SIZE) {
+        const w = pickNextWord(used);
+        state.deck.push(w);
+        used.add(w);
+      }
+      renderWordDeck(-1);
+    }
+
+    function clearWordInputSafely() {
+      suppressInput = true;
+      if (isComposing) {
+        wordInput.blur();
+        wordInput.value = "";
+        isComposing = false;
+        wordInput.focus();
+      } else {
+        wordInput.value = "";
+      }
+      suppressInput = false;
+    }
+
+    function flashWordMiss() {
+      const slot = wordDeckEl.querySelector(".word-slot");
+      if (!slot) return;
+      slot.classList.remove("miss");
+      void slot.offsetWidth;
+      slot.classList.add("miss");
+    }
+
+    function renderWordDeck(popIndex = -1) {
+      const rawTyped = wordInput.value.trim();
+      const typedComp = lang === "en" ? rawTyped.toLowerCase() : rawTyped;
+      wordDeckEl.innerHTML = "";
+      state.deck.forEach((word, idx) => {
+        const wordComp = lang === "en" ? word.toLowerCase() : word;
+        const slot = document.createElement("div");
+        const isMatch = typedComp.length > 0 && wordComp.startsWith(typedComp);
+        slot.className = "word-slot" + (isMatch ? " matching" : "") + (idx === popIndex ? " pop" : "");
+        if (isMatch) {
+          slot.innerHTML = `<span class="hl">${word.slice(0, rawTyped.length)}</span>${word.slice(rawTyped.length)}`;
+        } else {
+          slot.textContent = word;
+        }
+        slot.onclick = () => wordInput.focus();
+        wordDeckEl.appendChild(slot);
+      });
+    }
+
+    // =========================================================
+    // AUGMENT SYSTEM (WITH LEVEL-UP QUEUE)
+    // =========================================================
+    function getAugLv(id) {
+      return state.player.augments[id] || 0;
+    }
+
+    function renderAugmentStrip() {
+      augStrip.innerHTML = "";
+      Object.entries(state.player.augments).forEach(([id, lv]) => {
+        const meta = AUGMENTS.find((a) => a.id === id);
+        if (!meta) return;
+        const tag = document.createElement("span");
+        tag.className = "aug-pill";
+        tag.textContent = `${meta.name} Lv.${lv}`;
+        augStrip.appendChild(tag);
+      });
+    }
+
+    function checkLevelUp() {
+      const p = state.player;
+      while (p.exp >= p.nextExp) {
+        p.exp -= p.nextExp;
+        p.lv += 1;
+        p.nextExp = Math.round(p.nextExp * 1.35);
+        addFloatText(p.x, p.y - 52, `타자 공격력 ${wordDamage()}`, "#74c0fc");
+        state.pendingLevelUps += 1;
+      }
+      if (state.pendingLevelUps > 0 && state.pendingAugments.length === 0) {
+        state.augSource = "레벨업";
+        offerAugments();
+      }
+    }
+
+    function offerAugments() {
+      const available = AUGMENTS.filter((a) => getAugLv(a.id) < a.max);
+      const picks = [...available].sort(() => Math.random() - 0.5).slice(0, 3);
+      if (picks.length === 0) {
+        state.pendingLevelUps = 0;
+        return;
+      }
+
+      state.pendingAugments = picks;
+      augmentTitle.textContent =
+        state.pendingLevelUps > 1
+          ? `▲ ${state.augSource || "레벨업"}! 증강을 선택하세요 (대기 ${state.pendingLevelUps}회)`
+          : `▲ ${state.augSource || "레벨업"}! 증강을 선택하세요 (실시간 진행)`;
+
+      augmentGrid.innerHTML = "";
+      picks.forEach((aug, i) => {
+        const nextLv = getAugLv(aug.id) + 1;
+        const card = document.createElement("div");
+        card.className = "aug-card";
+        card.innerHTML = `
+          <div class="aug-top">
+            <span class="aug-key">KEY ${i + 1}</span>
+            <span class="aug-lv">Lv.${nextLv}</span>
+          </div>
+          <div class="aug-title">${aug.name}</div>
+          <div class="aug-desc">${aug.desc}</div>
+        `;
+        card.onclick = () => chooseAugment(i);
+        augmentGrid.appendChild(card);
+      });
+      augmentBanner.classList.remove("hidden");
+      playSfx(523, 0.18, "square", 0.055, 880);
+    }
+
+    function chooseAugment(index) {
+      const aug = state.pendingAugments[index];
+      if (!aug) return;
+      const p = state.player;
+      p.augments[aug.id] = getAugLv(aug.id) + 1;
+
+      if (aug.id === "power") p.dmg += 14;
+      else if (aug.id === "crit") p.critChance = Math.min(1, p.critChance + 0.2);
+      else if (aug.id === "swift") p.speed = Math.round(215 * (1 + 0.16 * p.augments.swift));
+      else if (aug.id === "magnet") p.magnet = Math.round(145 * (1 + 0.6 * p.augments.magnet));
+      else if (aug.id === "vitality") {
+        p.maxHp += 25;
+        p.hp = Math.min(p.maxHp, p.hp + 40);
+        p.regen += 1.5;
+      }
+
+      state.pendingAugments = [];
+      state.pendingLevelUps = Math.max(0, state.pendingLevelUps - 1);
+      renderAugmentStrip();
+      addFloatText(p.x, p.y - 36, `${aug.name} Lv.${p.augments[aug.id]}!`, "#ffd43b");
+      playSfx(660, 0.13, "square", 0.055, 1040);
+
+      if (state.pendingLevelUps > 0) {
+        offerAugments();
+      } else {
+        augmentBanner.classList.add("hidden");
+      }
+      wordInput.focus();
+    }
+
+    // =========================================================
+    // COMBAT, PROJECTILES & SPELL CASTING
+    // =========================================================
+    function spawnProjectilesFromPlayer(baseAngle, targetEnemy = null, isEcho = false) {
+      const p = state.player;
+      const multishot = getAugLv("multishot");
+      const count = 1 + multishot;
+      const spread = 0.15;
+      const pierce = getAugLv("pierce");
+
+      for (let i = 0; i < count; i++) {
+        const offset = (i - (count - 1) / 2) * spread;
+        const ang = baseAngle + offset;
+        state.projectiles.push({
+          x: p.x + Math.cos(ang) * 16,
+          y: p.y + Math.sin(ang) * 16,
+          vx: Math.cos(ang) * 780,
+          vy: Math.sin(ang) * 780,
+          dmg: isEcho ? Math.round(wordDamage() * 0.8) : wordDamage(),
+          pierceLeft: pierce,
+          hitSet: new Set(),
+          homingTarget: i === 0 && autoAim ? targetEnemy : null,
+          life: 1.35,
+          distanceTravelled: 0,
+          maxDistance: 400,
+          isEcho
+        });
+      }
+    }
+
+    function castDeckWord(rawText, silentMiss = false) {
+      const query = rawText.trim();
+      if (!query || !running || state.gameOver || paused) return false;
+
+      const normQuery = lang === "en" ? query.toLowerCase() : query;
+      const slotIdx = state.deck.findIndex((w) => (lang === "en" ? w.toLowerCase() : w) === normQuery);
+      if (slotIdx === -1) {
+        if (!silentMiss) {
+          playSfx(150, 0.08, "sawtooth", 0.04, 110);
+          flashWordMiss();
+        }
+        return false;
+      }
+
+      const p = state.player;
+      let aimAngle = p.aimAngle;
+      let nearestEnemy = null;
+
+      const aliveEnemies = state.enemies.filter((e) => !e.dead && e.hp > 0);
+      if (autoAim) {
+        if (aliveEnemies.length > 0) {
+          nearestEnemy = aliveEnemies.reduce((best, cur) =>
+            Math.hypot(cur.x - p.x, cur.y - p.y) < Math.hypot(best.x - p.x, best.y - p.y) ? cur : best
+          );
+          aimAngle = Math.atan2(nearestEnemy.y - p.y, nearestEnemy.x - p.x);
+        }
+      } else {
+        const aimWorldX = state.camera.x + state.mouseScreen.x;
+        const aimWorldY = state.camera.y + state.mouseScreen.y;
+        aimAngle = Math.atan2(aimWorldY - p.y, aimWorldX - p.x);
+      }
+
+      p.castAngle = aimAngle;
+      p.aimAngle = aimAngle;
+      p.castTimer = 0.22;
+      // Expressive cast squash-and-stretch impulse
+      p.scaleX = 1.042;
+      p.scaleY = 0.965;
+      state.castRings.push({ x: p.x, y: p.y + 8, r: 10, maxR: 38, life: 0.22, maxLife: 0.22 });
+
+      spawnProjectilesFromPlayer(aimAngle, nearestEnemy, false);
+
+      // Word Echo Augment
+      const echoLv = getAugLv("echo");
+      if (echoLv > 0 && Math.random() < echoLv * 0.28 && aliveEnemies.length > 0) {
+        const randTarget = aliveEnemies[Math.floor(Math.random() * aliveEnemies.length)];
+        const echoAng = Math.atan2(randTarget.y - p.y, randTarget.x - p.x);
+        state.projectiles.push({
+          x: p.x,
+          y: p.y,
+          vx: Math.cos(echoAng) * 820,
+          vy: Math.sin(echoAng) * 820,
+          dmg: Math.round(wordDamage() * 0.85),
+          pierceLeft: 0,
+          hitSet: new Set(),
+          homingTarget: randTarget,
+          life: 1.4,
+          distanceTravelled: 0,
+          maxDistance: 400,
+          isEcho: true
+        });
+      }
+
+      // Immediately regenerate word
+      const usedSet = new Set(state.deck);
+      state.deck[slotIdx] = pickNextWord(usedSet);
+      renderWordDeck(slotIdx);
+
+      playSfx(520, 0.07, "square", 0.045, 880);
+      return true;
+    }
+
+    function addFloatText(x, y, text, color = "#ffd43b") {
+      state.floatTexts.push({ x, y, text, color, life: 0.75, maxLife: 0.75 });
+    }
+
+    function spawnPixelBurst(x, y, color, count = 8) {
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 65 + Math.random() * 145;
+        state.particles.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          size: 4,
+          color,
+          life: 0.26 + Math.random() * 0.18
+        });
+      }
+    }
+
+    function spawnFootstepDust(x, y) {
+      for (let i = 0; i < 2; i++) {
+        state.particles.push({
+          x: x + (Math.random() - 0.5) * 10,
+          y: y + 18 + (Math.random() - 0.5) * 4,
+          vx: (Math.random() - 0.5) * 28,
+          vy: -12 - Math.random() * 18,
+          size: 3,
+          color: Math.random() < 0.5 ? "#94d862" : "#d8e6c3",
+          life: 0.22 + Math.random() * 0.12
+        });
+      }
+    }
+
+    function damageEnemy(enemy, baseDmg, allowProcs = true, knockAngle = null) {
+      if (!enemy || enemy.dead || enemy.hp <= 0) return;
+      const p = state.player;
+      const isCrit = Math.random() < p.critChance;
+      const finalDmg = isCrit ? baseDmg * 2 : baseDmg;
+
+      enemy.hp -= finalDmg;
+      enemy.hitFlash = 0.12;
+
+      if (knockAngle !== null) {
+        const kb = enemy.kind === "golem" ? 7 : enemy.kind === "boss" ? 3 : 18;
+        enemy.x = clamp(enemy.x + Math.cos(knockAngle) * kb, WORLD_MARGIN, WORLD_W - WORLD_MARGIN);
+        enemy.y = clamp(enemy.y + Math.sin(knockAngle) * kb, WORLD_MARGIN, WORLD_H - WORLD_MARGIN);
+      }
+
+      spawnPixelBurst(enemy.x, enemy.y, isCrit ? "#ffd43b" : "#74c0fc", isCrit ? 10 : 6);
+      addFloatText(
+        enemy.x + (Math.random() - 0.5) * 14,
+        enemy.y - enemy.radius - 8,
+        isCrit ? `${finalDmg}!` : `${finalDmg}`,
+        isCrit ? "#ffd43b" : "#ffffff"
+      );
+
+      if (allowProcs) {
+        const expLv = getAugLv("explode");
+        if (expLv > 0) {
+          const radius = 62 + expLv * 14;
+          const splashDmg = Math.round(baseDmg * (0.45 + expLv * 0.15));
+          state.explosions.push({ x: enemy.x, y: enemy.y, r: radius, life: 0.22, maxLife: 0.22 });
+          state.camera.shake = Math.max(state.camera.shake, 4.5);
+          state.enemies.forEach((other) => {
+            if (other !== enemy && !other.dead && Math.hypot(other.x - enemy.x, other.y - enemy.y) <= radius) {
+              damageEnemy(other, splashDmg, false);
+            }
+          });
+        }
+
+        const chainLv = getAugLv("chain");
+        if (chainLv > 0) {
+          let current = enemy;
+          const visited = new Set([enemy]);
+          const chainDmg = Math.round(baseDmg * 0.65);
+          for (let bounce = 0; bounce < chainLv; bounce++) {
+            let nextTarget = null;
+            let bestDist = 185;
+            state.enemies.forEach((cand) => {
+              if (!visited.has(cand) && !cand.dead && cand.hp > 0) {
+                const d = Math.hypot(cand.x - current.x, cand.y - current.y);
+                if (d < bestDist) {
+                  bestDist = d;
+                  nextTarget = cand;
+                }
+              }
+            });
+            if (!nextTarget) break;
+            visited.add(nextTarget);
+            state.lightnings.push({ x1: current.x, y1: current.y, x2: nextTarget.x, y2: nextTarget.y, life: 0.18 });
+            damageEnemy(nextTarget, chainDmg, false);
+            current = nextTarget;
+          }
+        }
+      }
+
+      if (enemy.hp <= 0 && !enemy.dead) {
+        enemy.dead = true;
+        p.kills += 1;
+        if (enemy.kind === "boss") showWaveBanner("BOSS 격파!", "보스 처치 보상 · 다음 웨이브 준비");
+        p.score += enemy.kind === "boss" ? 2000 : enemy.kind === "golem" ? 300 : enemy.kind === "skeleton" ? 160 : 100;
+        spawnPixelBurst(enemy.x, enemy.y, "#ff6b6b", 12);
+        playSfx(280, 0.1, "square", 0.045, 560);
+
+        state.gems.push({
+          x: enemy.x,
+          y: enemy.y,
+          val: enemy.kind === "boss" ? 120 : enemy.kind === "golem" ? 42 : enemy.kind === "skeleton" ? 24 : 16,
+          bob: Math.random() * Math.PI * 2
+        });
+      }
+    }
+
+    async function grantSurvivalCoins() {
+      if (!state || state.rewardPaid) return 0;
+      if (!currentUserId || !supabaseClient) throw new Error("로그인이 필요합니다.");
+      state.rewardPaid = true;
+      const p = state.player;
+      const requestedReward = Math.max(10, Math.floor(state.elapsed * 1.5) + state.wave.num * 15 + p.kills * 2);
+      const runId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      const { data, error } = await supabaseClient.rpc("award_survival_coins", {
+        p_requested_coins: requestedReward,
+        p_run_id: runId
+      });
+      if (error) throw error;
+      applyShopData(data);
+      return Math.max(0, Number(data.awarded) || 0);
+    }
+
+    function damagePlayer(dmg, attacker) {
+      const p = state.player;
+      if (p.invulnTimer > 0 || state.gameOver) return;
+
+      p.hp = Math.max(0, p.hp - dmg);
+      p.invulnTimer = 0.45;
+      p.hurtFlash = 0.22;
+      p.scaleX = 1.07;
+      p.scaleY = 0.944;
+      state.camera.shake = Math.max(state.camera.shake, 7.5);
+
+      addFloatText(p.x, p.y - 30, `-${dmg}`, "#ff4d4d");
+      spawnPixelBurst(p.x, p.y, "#ff4d4d", 8);
+      playSfx(145, 0.14, "sawtooth", 0.06, 65);
+
+      if (attacker) {
+        const pushAng = Math.atan2(attacker.y - p.y, attacker.x - p.x);
+        p.leanX = -Math.cos(pushAng) * 2.2;
+        attacker.x = clamp(attacker.x + Math.cos(pushAng) * 24, WORLD_MARGIN, WORLD_W - WORLD_MARGIN);
+        attacker.y = clamp(attacker.y + Math.sin(pushAng) * 24, WORLD_MARGIN, WORLD_H - WORLD_MARGIN);
+      }
+
+      if (p.hp <= 0) {
+        state.gameOver = true;
+        finalStats.innerHTML = `코인 정산 중...<br/>
+          생존 시간: <strong>${formatTime(state.elapsed)}</strong><br/>
+          도달 레벨: <strong>LV. ${p.lv}</strong><br/>
+          처치 수: <strong>${p.kills}마리</strong> · 최종 점수: <strong>${p.score}점</strong>`;
+        updateHud();
+        gameOverModal.classList.remove("hidden");
+        grantSurvivalCoins().then(earnedCoins => {
+          finalStats.innerHTML = `
+            획득 코인: <strong>+${earnedCoins.toLocaleString("ko-KR")} C</strong><br/>
+            보유 코인: <strong>${shopData.coins.toLocaleString("ko-KR")} C</strong><br/>
+            생존 시간: <strong>${formatTime(state.elapsed)}</strong><br/>
+            도달 레벨: <strong>LV. ${p.lv}</strong><br/>
+            처치 수: <strong>${p.kills}마리</strong> · 최종 점수: <strong>${p.score}점</strong>
+          `;
+        }).catch(error => {
+          console.error("코인 정산 실패:", error);
+          finalStats.innerHTML = `온라인 코인 정산에 실패했습니다. 잠시 후 다시 확인해 주세요.<br/>
+            생존 시간: <strong>${formatTime(state.elapsed)}</strong><br/>
+            도달 레벨: <strong>LV. ${p.lv}</strong><br/>
+            처치 수: <strong>${p.kills}마리</strong> · 최종 점수: <strong>${p.score}점</strong>`;
+        });
+      }
+    }
+
+    // 임의 위치/방향/속도 화살
+    function fireArrowAt(x, y, ang, dmg, speed) {
+      state.enemyArrows.push({
+        x,
+        y,
+        vx: Math.cos(ang) * speed,
+        vy: Math.sin(ang) * speed,
+        dmg,
+        life: 2.4
+      });
+    }
+
+    // =========================================================
+    // BOSS (5웨이브마다 등장) - 패턴 3종을 순서대로 반복
+    // 0: 사방 화살(원형 예고) / 1: 부채꼴 3발(조준 예고) / 2: 돌진(조준 예고)
+    // =========================================================
+    const BOSS_PATTERN_WINDUP = [0.9, 0.7, 1.0];
+
+    function spawnBoss(w) {
+      const p = state.player;
+      const ang = Math.random() * Math.PI * 2;
+      const x = clamp(p.x + Math.cos(ang) * 360, WORLD_MARGIN, WORLD_W - WORLD_MARGIN);
+      const y = clamp(p.y + Math.sin(ang) * 360, WORLD_MARGIN, WORLD_H - WORLD_MARGIN);
+      const hp = Math.round(700 * (w / 5));
+      state.enemies.push({
+        kind: "boss",
+        x,
+        y,
+        radius: 44,
+        speed: 60,
+        hp,
+        maxHp: hp,
+        dmg: 18,
+        attackInterval: 1,
+        attackCd: 0,
+        attackAnim: 0,
+        animPhase: 0,
+        facingX: 1,
+        hitFlash: 0,
+        frostTick: 0,
+        bladeCooldown: 0,
+        dead: false,
+        windup: 0,
+        shootCd: 0,
+        aimAng: 0,
+        bossTimer: 2.0,
+        pattern: 0,
+        patternIdx: 0,
+        dash: 0,
+        dashHit: false
+      });
+    }
+
+    function updateBoss(e, dt) {
+      const p = state.player;
+      const wm = inWater(e.x, e.y) ? 0.5 : 1;
+      const toPx = p.x - e.x;
+      const toPy = p.y - e.y;
+      const dist = Math.hypot(toPx, toPy);
+      if (Math.abs(toPx) > 2) e.facingX = toPx >= 0 ? 1 : -1;
+
+      // 돌진 중
+      if (e.dash > 0) {
+        e.dash -= dt;
+        e.x = clamp(e.x + Math.cos(e.aimAng) * 520 * wm * dt, WORLD_MARGIN, WORLD_W - WORLD_MARGIN);
+        e.y = clamp(e.y + Math.sin(e.aimAng) * 520 * wm * dt, WORLD_MARGIN, WORLD_H - WORLD_MARGIN);
+        resolveObstacles(e, e.radius);
+        if (!e.dashHit && Math.hypot(p.x - e.x, p.y - e.y) <= PLAYER_RADIUS + e.radius) {
+          e.dashHit = true;
+          damagePlayer(e.dmg, e);
+        }
+        if (e.dash <= 0) e.bossTimer = 1.4;
+        return;
+      }
+
+      // 예고 중: 아무것도 하지 않고 조준선만 보여 줌 (그 사이 플레이어가 피함)
+      if (e.windup > 0) {
+        e.windup -= dt;
+        if (e.windup <= 0) {
+          if (e.pattern === 0) {
+            for (let k = 0; k < 12; k++) fireArrowAt(e.x, e.y, (k * Math.PI * 2) / 12, 10, 260);
+            e.bossTimer = 1.6;
+          } else if (e.pattern === 1) {
+            for (const d of [-0.3, 0, 0.3]) fireArrowAt(e.x, e.y, e.aimAng + d, 12, 340);
+            e.bossTimer = 1.4;
+          } else {
+            e.dash = 0.5;
+            e.dashHit = false;
+          }
+        }
+        return;
+      }
+
+      // 평소: 200px 거리를 유지하며 천천히 압박
+      e.aimAng = Math.atan2(toPy, toPx);
+      if (dist > 200) {
+        e.x = clamp(e.x + Math.cos(e.aimAng) * e.speed * wm * dt, WORLD_MARGIN, WORLD_W - WORLD_MARGIN);
+        e.y = clamp(e.y + Math.sin(e.aimAng) * e.speed * wm * dt, WORLD_MARGIN, WORLD_H - WORLD_MARGIN);
+      }
+      resolveObstacles(e, e.radius);
+
+      e.bossTimer -= dt;
+      if (e.bossTimer <= 0) {
+        e.pattern = e.patternIdx % 3;
+        e.patternIdx += 1;
+        e.windup = BOSS_PATTERN_WINDUP[e.pattern];
+      }
+    }
+
+    // 적 화살: 발사 순간 조준한 방향으로 일직선 비행 (유도 없음 → 옆으로 피할 수 있음)
+    const ENEMY_ARROW_SPEED = 320;
+    function fireEnemyArrow(e) {
+      state.enemyArrows.push({
+        x: e.x,
+        y: e.y,
+        vx: Math.cos(e.aimAng) * ENEMY_ARROW_SPEED,
+        vy: Math.sin(e.aimAng) * ENEMY_ARROW_SPEED,
+        dmg: e.dmg,
+        life: 2.2
+      });
+    }
+
+    function spawnEnemy(w) {
+      const p = state.player;
+      const ang = Math.random() * Math.PI * 2;
+      const dist = Math.max(viewW, viewH) * 0.56 + 60 + Math.random() * 140;
+      const x = clamp(p.x + Math.cos(ang) * dist, WORLD_MARGIN, WORLD_W - WORLD_MARGIN);
+      const y = clamp(p.y + Math.sin(ang) * dist, WORLD_MARGIN, WORLD_H - WORLD_MARGIN);
+
+      const wave = 1 + (w - 1) * 0.25;
+      const r = Math.random();
+      let kind = "slime";
+      let hp = Math.round(28 * wave);
+      let speed = 78 + Math.min(52, (w - 1) * 5);
+      let radius = 18;
+      let dmg = 8;
+      let attackInterval = 1.15;
+
+      if (w >= 5 && r > 0.83) {
+        kind = "golem";
+        hp = Math.round(85 * wave);
+        speed = 48 + Math.min(26, (w - 1) * 2.5);
+        radius = 27;
+        dmg = 18;
+        attackInterval = 1.55;
+      } else if (w >= 3 && r > 0.58) {
+        kind = "skeleton";
+        hp = Math.round(44 * wave);
+        speed = 88 + Math.min(50, (w - 1) * 4.5);
+        radius = 20;
+        dmg = 10;
+        attackInterval = 2.3;
+      } else if (w >= 2 && r > 0.35) {
+        kind = "goblin";
+        hp = Math.round(34 * wave);
+        speed = 98 + Math.min(58, (w - 1) * 5.5);
+        radius = 19;
+        dmg = 10;
+        attackInterval = 0.95;
+      }
+
+      state.enemies.push({
+        x,
+        y,
+        kind,
+        hp,
+        maxHp: hp,
+        speed,
+        radius,
+        dmg,
+        attackInterval,
+        attackCd: 0.25,
+        attackAnim: 0,
+        facingX: x < p.x ? 1 : -1,
+        hitFlash: 0,
+        animPhase: Math.random() * 6,
+        bladeCooldown: 0,
+        frostTick: 0,
+        windup: 0,
+        shootCd: 1.0 + Math.random() * 1.2,
+        aimAng: 0,
+        dead: false
+      });
+    }
+
+    // =========================================================
+    // MAIN UPDATE LOOP
+    // =========================================================
+    function update(dt) {
+      if (!running || !state || state.gameOver || paused) return;
+      state.elapsed += dt;
+
+      const p = state.player;
+      p.hurtFlash = Math.max(0, p.hurtFlash - dt);
+      p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+      p.castTimer = Math.max(0, p.castTimer - dt);
+      p.breathTimer += dt;
+      state.camera.shake = Math.max(0, state.camera.shake - dt * 26);
+
+      // Periodic natural eye blinking (every 2.8~4.5s)
+      if (p.blinkTimer > 0) {
+        p.blinkTimer = Math.max(0, p.blinkTimer - dt);
+      } else {
+        p.blinkCooldown -= dt;
+        if (p.blinkCooldown <= 0) {
+          p.blinkTimer = 0.11;
+          p.blinkCooldown = 2.8 + Math.random() * 1.7;
+        }
+      }
+
+      if (p.regen > 0 && p.hp < p.maxHp) {
+        p.hp = Math.min(p.maxHp, p.hp + p.regen * dt);
+      }
+
+      const prevX = p.x;
+      const prevY = p.y;
+      let isMoving = false;
+      const spMul = inWater(p.x, p.y) ? 0.5 : 1; // 물웅덩이: 이속 50%
+
+      // 화살표 키: 누르고 있는 동안 그 방향으로 이동 (마우스/터치보다 우선)
+      const kx = (heldKeys.has("ArrowRight") ? 1 : 0) - (heldKeys.has("ArrowLeft") ? 1 : 0);
+      const ky = (heldKeys.has("ArrowDown") ? 1 : 0) - (heldKeys.has("ArrowUp") ? 1 : 0);
+      const keyMoving = kx !== 0 || ky !== 0;
+      if (keyMoving) {
+        const len = Math.hypot(kx, ky);
+        p.x = clamp(p.x + (kx / len) * p.speed * spMul * dt, WORLD_MARGIN, WORLD_W - WORLD_MARGIN);
+        p.y = clamp(p.y + (ky / len) * p.speed * spMul * dt, WORLD_MARGIN, WORLD_H - WORLD_MARGIN);
+        p.moveAngle = Math.atan2(ky, kx);
+        isMoving = true;
+        p.targetX = p.x;
+        p.targetY = p.y;
+      }
+
+      // Smooth constant-speed straight-line movement toward target point
+      if (isPointerDown && !keyMoving) {
+        p.targetX = clamp(state.camera.x + state.mouseScreen.x, WORLD_MARGIN, WORLD_W - WORLD_MARGIN);
+        p.targetY = clamp(state.camera.y + state.mouseScreen.y, WORLD_MARGIN, WORLD_H - WORLD_MARGIN);
+      }
+
+      const dx = p.targetX - p.x;
+      const dy = p.targetY - p.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 2) {
+        isMoving = true;
+        const step = p.speed * spMul * dt;
+        p.moveAngle = Math.atan2(dy, dx);
+        if (step >= dist) {
+          p.x = p.targetX;
+          p.y = p.targetY;
+        } else {
+          p.x += (dx / dist) * step;
+          p.y += (dy / dist) * step;
+        }
+        p.x = clamp(p.x, WORLD_MARGIN, WORLD_W - WORLD_MARGIN);
+        p.y = clamp(p.y, WORLD_MARGIN, WORLD_H - WORLD_MARGIN);
+      }
+
+      resolveObstacles(p, PLAYER_RADIUS);
+
+      const movedDist = Math.hypot(p.x - prevX, p.y - prevY);
+      p.vx = dt > 0 ? (p.x - prevX) / dt : 0;
+      p.vy = dt > 0 ? (p.y - prevY) / dt : 0;
+
+      // Smooth moveBlend & elliptical walk phase + footstep dust puffs
+      const blendRate = 1 - Math.exp(-14 * dt);
+      p.moveBlend += ((isMoving ? 1 : 0) - p.moveBlend) * blendRate;
+
+      if (movedDist > 0.1) {
+        p.walkPhase += movedDist * 0.145;
+        const curSin = Math.sin(p.walkPhase);
+        if ((p.prevWalkSin > 0 && curSin <= 0) || (p.prevWalkSin < 0 && curSin >= 0)) {
+          spawnFootstepDust(p.x, p.y);
+          p.scaleX = Math.max(p.scaleX, 1.01);
+          p.scaleY = Math.min(p.scaleY, 0.99);
+        }
+        p.prevWalkSin = curSin;
+      }
+
+      // Smooth squash-and-stretch recovery & velocity lean
+      const scaleRecover = 1 - Math.exp(-9 * dt);
+      p.scaleX += (1 - p.scaleX) * scaleRecover;
+      p.scaleY += (1 - p.scaleY) * scaleRecover;
+      const targetLeanX = clamp(p.vx / 260, -1, 1) * 0.42;
+      p.leanX += (targetLeanX - p.leanX) * (1 - Math.exp(-5 * dt));
+
+      // Compute live aimAngle (mouse in manual aim, nearest enemy in auto aim)
+      if (!autoAim) {
+        const aimWorldX = state.camera.x + state.mouseScreen.x;
+        const aimWorldY = state.camera.y + state.mouseScreen.y;
+        p.aimAngle = Math.atan2(aimWorldY - p.y, aimWorldX - p.x);
+      } else {
+        let nearest = null;
+        let bestD = 420;
+        for (let i = 0; i < state.enemies.length; i++) {
+          const e = state.enemies[i];
+          if (e.dead) continue;
+          const d = Math.hypot(e.x - p.x, e.y - p.y);
+          if (d < bestD) {
+            bestD = d;
+            nearest = e;
+          }
+        }
+        if (nearest) {
+          p.aimAngle = Math.atan2(nearest.y - p.y, nearest.x - p.x);
+        }
+      }
+
+      // 360° Smooth Follow-Through Direction Hierarchy (Eyes/Head -> Torso/Body)
+      let targetFaceAngle;
+      if (p.castTimer > 0) {
+        targetFaceAngle = p.castAngle;
+      } else if (isMoving) {
+        targetFaceAngle = p.moveAngle;
+      } else {
+        targetFaceAngle = p.aimAngle;
+      }
+
+      // Head turns fastest (~22 rad/s), torso follows smoothly (~13 rad/s)
+      p.headAngle = lerpAngle(p.headAngle, targetFaceAngle, 9, dt);
+      p.bodyAngle = lerpAngle(p.bodyAngle, p.headAngle, 6, dt);
+
+      // Update 4-Node Spring-Physics Trailing Crimson Scarf
+      const nodes = p.scarfNodes;
+      nodes[0].x = p.x - Math.cos(p.bodyAngle) * 2;
+      nodes[0].y = p.y - Math.sin(p.bodyAngle) * 1.5;
+      const windX = Math.sin(state.elapsed * 3.8) * 5.6 - Math.cos(p.bodyAngle) * 16;
+      const windY = Math.cos(state.elapsed * 2.9) * 6 + 10;
+      const segLen = 5.5;
+      for (let i = 1; i < nodes.length; i++) {
+        const prev = nodes[i - 1];
+        const cur = nodes[i];
+        cur.x += windX * dt * (0.4 + i * 0.25);
+        cur.y += windY * dt * (0.4 + i * 0.25);
+        const sdx = cur.x - prev.x;
+        const sdy = cur.y - prev.y;
+        const sd = Math.hypot(sdx, sdy) || 0.001;
+        if (sd > segLen) {
+          cur.x = prev.x + (sdx / sd) * segLen;
+          cur.y = prev.y + (sdy / sd) * segLen;
+        }
+      }
+
+      updateCamera();
+
+      // Orbiting Blades Augment
+      const bladeCount = getAugLv("blades");
+      const bladeOrbitR = 72;
+      const bladeAngleBase = state.elapsed * 3.4;
+
+      // Frost Aura Augment
+      const frostLv = getAugLv("frost");
+      const frostRadius = frostLv > 0 ? 120 + frostLv * 22 : 0;
+
+      // Spawn Enemies (cap at 90 active for smooth FPS)
+      updateWave(dt);
+
+      // Enemy-to-enemy soft separation
+      const enemies = state.enemies;
+      for (let i = 0; i < enemies.length; i++) {
+        const a = enemies[i];
+        if (a.dead) continue;
+        for (let j = i + 1; j < enemies.length; j++) {
+          const b = enemies[j];
+          if (b.dead) continue;
+          const sx = a.x - b.x;
+          const sy = a.y - b.y;
+          const minDist = (a.radius + b.radius) * 0.85;
+          const dSq = sx * sx + sy * sy;
+          if (dSq > 0.01 && dSq < minDist * minDist) {
+            const d = Math.sqrt(dSq);
+            const push = (minDist - d) * 0.45;
+            const nx = sx / d;
+            const ny = sy / d;
+            a.x = clamp(a.x + nx * push, WORLD_MARGIN, WORLD_W - WORLD_MARGIN);
+            a.y = clamp(a.y + ny * push, WORLD_MARGIN, WORLD_H - WORLD_MARGIN);
+            b.x = clamp(b.x - nx * push, WORLD_MARGIN, WORLD_W - WORLD_MARGIN);
+            b.y = clamp(b.y - ny * push, WORLD_MARGIN, WORLD_H - WORLD_MARGIN);
+          }
+        }
+      }
+
+      // Update Enemies
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (e.dead) continue;
+
+        e.hitFlash = Math.max(0, e.hitFlash - dt);
+        e.bladeCooldown = Math.max(0, e.bladeCooldown - dt);
+        e.attackCd = Math.max(0, e.attackCd - dt);
+        e.attackAnim = Math.max(0, e.attackAnim - dt);
+        e.animPhase += dt * (e.kind === "golem" ? 4.2 : 6.2);
+
+        const toPx = p.x - e.x;
+        const toPy = p.y - e.y;
+        const distToPlayer = Math.hypot(toPx, toPy);
+        if (Math.abs(toPx) > 2) e.facingX = toPx >= 0 ? 1 : -1;
+
+        let moveSpeed = e.speed * (inWater(e.x, e.y) ? 0.5 : 1);
+
+        if (frostLv > 0 && distToPlayer <= frostRadius) {
+          moveSpeed *= Math.max(0.4, 0.72 - frostLv * 0.07);
+          e.frostTick += dt;
+          if (e.frostTick >= 0.65) {
+            e.frostTick = 0;
+            damageEnemy(e, 6 + frostLv * 4, false);
+            if (e.dead) continue;
+          }
+        }
+
+        if (bladeCount > 0 && e.bladeCooldown === 0) {
+          for (let b = 0; b < bladeCount; b++) {
+            const ba = bladeAngleBase + (Math.PI * 2 * b) / bladeCount;
+            const bx = p.x + Math.cos(ba) * bladeOrbitR;
+            const by = p.y + Math.sin(ba) * bladeOrbitR;
+            if (Math.hypot(bx - e.x, by - e.y) < e.radius + 15) {
+              e.bladeCooldown = 0.36;
+              damageEnemy(e, Math.round(p.dmg * 0.75), false, Math.atan2(e.y - p.y, e.x - p.x));
+              break;
+            }
+          }
+          if (e.dead) continue;
+        }
+
+        if (e.kind === "boss") {
+          updateBoss(e, dt);
+          continue;
+        }
+
+        if (e.kind === "skeleton") {
+          // 원거리: 적당한 거리를 유지하고, 조준 예고(0.7초) 후 활을 쏨
+          const pref = 240;
+          let dir = 0;
+          if (distToPlayer > pref + 50) dir = 1;
+          else if (distToPlayer < pref - 50) dir = -1;
+          if (dir !== 0 && e.windup <= 0) {
+            const ang = Math.atan2(toPy, toPx);
+            e.x = clamp(e.x + Math.cos(ang) * moveSpeed * 0.8 * dir * dt, WORLD_MARGIN, WORLD_W - WORLD_MARGIN);
+            e.y = clamp(e.y + Math.sin(ang) * moveSpeed * 0.8 * dir * dt, WORLD_MARGIN, WORLD_H - WORLD_MARGIN);
+          }
+          if (e.windup <= 0) e.aimAng = Math.atan2(toPy, toPx);
+
+          e.shootCd = Math.max(0, e.shootCd - dt);
+          if (e.windup > 0) {
+            e.windup -= dt;
+            if (e.windup <= 0) {
+              fireEnemyArrow(e);
+              e.shootCd = e.attackInterval;
+            }
+          } else if (e.shootCd <= 0 && distToPlayer <= 520) {
+            e.windup = 0.7; // 이 시간 동안 조준선 표시 → 플레이어가 피할 시간
+          }
+          resolveObstacles(e, e.radius);
+          continue;
+        }
+
+        const meleeReach = PLAYER_RADIUS + e.radius;
+        if (distToPlayer > meleeReach - 4) {
+          const ang = Math.atan2(toPy, toPx);
+          e.x = clamp(e.x + Math.cos(ang) * moveSpeed * dt, WORLD_MARGIN, WORLD_W - WORLD_MARGIN);
+          e.y = clamp(e.y + Math.sin(ang) * moveSpeed * dt, WORLD_MARGIN, WORLD_H - WORLD_MARGIN);
+        }
+
+        resolveObstacles(e, e.radius);
+
+        if (distToPlayer <= meleeReach + 4 && e.attackCd <= 0) {
+          e.attackCd = e.attackInterval;
+          e.attackAnim = 0.22;
+          damagePlayer(e.dmg, e);
+          if (state.gameOver) break;
+        }
+      }
+
+      // Update Projectiles
+      for (let i = state.projectiles.length - 1; i >= 0; i--) {
+        const pr = state.projectiles[i];
+        pr.life -= dt;
+        if (pr.life <= 0) {
+          state.projectiles.splice(i, 1);
+          continue;
+        }
+
+        if (pr.homingTarget && !pr.homingTarget.dead && pr.homingTarget.hp > 0) {
+          const curAng = Math.atan2(pr.vy, pr.vx);
+          const desired = Math.atan2(pr.homingTarget.y - pr.y, pr.homingTarget.x - pr.x);
+          const diff = wrapAngle(desired - curAng);
+          const maxTurn = 9 * dt;
+          const nextAng = curAng + clamp(diff, -maxTurn, maxTurn);
+          const spd = Math.hypot(pr.vx, pr.vy);
+          pr.vx = Math.cos(nextAng) * spd;
+          pr.vy = Math.sin(nextAng) * spd;
+        }
+
+        const prevProjectileX = pr.x;
+        const prevProjectileY = pr.y;
+        pr.x += pr.vx * dt;
+        pr.y += pr.vy * dt;
+        pr.distanceTravelled = (pr.distanceTravelled || 0) + Math.hypot(pr.x - prevProjectileX, pr.y - prevProjectileY);
+        if (pr.distanceTravelled >= (pr.maxDistance || 400)) {
+          state.projectiles.splice(i, 1);
+          continue;
+        }
+
+        if (Math.random() < 0.45) {
+          state.particles.push({
+            x: pr.x + (Math.random() - 0.5) * 4,
+            y: pr.y + (Math.random() - 0.5) * 4,
+            vx: -pr.vx * 0.05,
+            vy: -pr.vy * 0.05,
+            size: 3,
+            color: pr.isEcho ? "#e599f7" : "#74c0fc",
+            life: 0.14
+          });
+        }
+
+        if (pr.x < 24 || pr.x > WORLD_W - 24 || pr.y < 24 || pr.y > WORLD_H - 24) {
+          state.projectiles.splice(i, 1);
+          continue;
+        }
+
+        const hitAngle = Math.atan2(pr.vy, pr.vx);
+        for (let j = 0; j < enemies.length; j++) {
+          const e = enemies[j];
+          if (e.dead || pr.hitSet.has(e)) continue;
+          if (Math.hypot(pr.x - e.x, pr.y - e.y) <= e.radius + 11) {
+            pr.hitSet.add(e);
+            damageEnemy(e, pr.dmg, true, hitAngle);
+            if (pr.pierceLeft > 0) {
+              pr.pierceLeft -= 1;
+            } else {
+              state.projectiles.splice(i, 1);
+              break;
+            }
+          }
+        }
+      }
+
+      // Enemy arrows (플레이어 피격 판정)
+      for (let i = state.enemyArrows.length - 1; i >= 0; i--) {
+        const a = state.enemyArrows[i];
+        a.life -= dt;
+        a.x += a.vx * dt;
+        a.y += a.vy * dt;
+        if (a.life <= 0 || a.x < 0 || a.x > WORLD_W || a.y < 0 || a.y > WORLD_H) {
+          state.enemyArrows.splice(i, 1);
+          continue;
+        }
+        if (Math.hypot(a.x - p.x, a.y - p.y) <= PLAYER_RADIUS + 6) {
+          state.enemyArrows.splice(i, 1);
+          damagePlayer(a.dmg, null);
+          if (state.gameOver) break;
+        }
+      }
+
+      // Single clean pass to purge dead enemies
+      state.enemies = state.enemies.filter((e) => !e.dead);
+
+      // Update XP Gems
+      for (let i = state.gems.length - 1; i >= 0; i--) {
+        const g = state.gems[i];
+        g.bob += dt * 5;
+        const gd = Math.hypot(p.x - g.x, p.y - g.y);
+        if (gd < p.magnet) {
+          const pull = 390 * (1 - gd / p.magnet) + 160;
+          g.x += ((p.x - g.x) / Math.max(1, gd)) * pull * dt;
+          g.y += ((p.y - g.y) / Math.max(1, gd)) * pull * dt;
+        }
+        if (gd < PLAYER_RADIUS + 14) {
+          p.exp += g.val;
+          p.score += 15;
+          state.gems.splice(i, 1);
+          playSfx(760, 0.05, "square", 0.035, 1080);
+          checkLevelUp();
+        }
+      }
+
+      // Visual effect timers
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const pt = state.particles[i];
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.life -= dt;
+        if (pt.life <= 0) state.particles.splice(i, 1);
+      }
+      for (let i = state.lightnings.length - 1; i >= 0; i--) {
+        state.lightnings[i].life -= dt;
+        if (state.lightnings[i].life <= 0) state.lightnings.splice(i, 1);
+      }
+      for (let i = state.explosions.length - 1; i >= 0; i--) {
+        state.explosions[i].life -= dt;
+        if (state.explosions[i].life <= 0) state.explosions.splice(i, 1);
+      }
+      for (let i = state.castRings.length - 1; i >= 0; i--) {
+        const cr = state.castRings[i];
+        cr.life -= dt;
+        cr.r = cr.maxR * (1 - cr.life / cr.maxLife);
+        if (cr.life <= 0) state.castRings.splice(i, 1);
+      }
+      for (let i = state.floatTexts.length - 1; i >= 0; i--) {
+        const ft = state.floatTexts[i];
+        ft.y -= 30 * dt;
+        ft.life -= dt;
+        if (ft.life <= 0) state.floatTexts.splice(i, 1);
+      }
+
+      updateHud();
+    }
+
+    function updateHud() {
+      if (!state) return;
+      const p = state.player;
+      hudTime.textContent = formatTime(state.elapsed);
+      hudHpText.textContent = `${Math.max(0, Math.ceil(p.hp))} / ${p.maxHp}`;
+      hudHpBar.style.width = `${clamp((p.hp / p.maxHp) * 100, 0, 100)}%`;
+      hudLvText.textContent = `LV. ${p.lv}`;
+      hudExpText.textContent = `${p.exp} / ${p.nextExp} EXP`;
+      hudExpBar.style.width = `${clamp((p.exp / p.nextExp) * 100, 0, 100)}%`;
+      const W = state.wave;
+      if (W.phase === "rest") {
+        hudWave.textContent = `WAVE ${W.num} 준비 ${Math.ceil(W.timer)}s`;
+      } else {
+        const left = (W.count - W.spawned) + state.enemies.length;
+        hudWave.textContent = `WAVE ${W.num} · 남은 ${left}`;
+      }
+      hudKills.textContent = `처치 ${p.kills}`;
+      hudScore.textContent = `점수 ${p.score}`;
+      hudDmg.textContent = `공격력 ${wordDamage()}`;
+    }
+
+    // =========================================================
+    // PIXEL ART RENDERER
+    // =========================================================
+    // 어두운 분위기: 전체 딤 + 가장자리 비네팅 (한 번만 구워 두고 매 프레임 한 번 그림)
+    const atmoCanvas = (() => {
+      const c = document.createElement("canvas");
+      c.width = VIEW_W;
+      c.height = VIEW_H;
+      const g = c.getContext("2d");
+      const grad = g.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.3, VIEW_W / 2, VIEW_H / 2, VIEW_W * 0.6);
+      grad.addColorStop(0, "rgba(0, 0, 0, 0)");
+      grad.addColorStop(1, "rgba(0, 0, 0, 0.65)");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, VIEW_W, VIEW_H);
+      return c;
+    })();
+
+    function drawAtmosphere() {
+      ctx.fillStyle = "rgba(4, 8, 5, 0.45)";
+      ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+      ctx.drawImage(atmoCanvas, 0, 0);
+    }
+
+    function draw() {
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = "#15241a";
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      if (!state) {
+        const patSize = 256;
+        for (let gx = 0; gx < viewW + patSize; gx += patSize) {
+          for (let gy = 0; gy < viewH + patSize; gy += patSize) {
+            ctx.drawImage(grassPatternCanvas, gx, gy);
+          }
+        }
+        drawAtmosphere();
+        return;
+      }
+
+      const shakeX = state.camera.shake > 0 ? Math.round((Math.random() - 0.5) * 2 * state.camera.shake) : 0;
+      const shakeY = state.camera.shake > 0 ? Math.round((Math.random() - 0.5) * 2 * state.camera.shake) : 0;
+
+      ctx.save();
+      ctx.translate(-Math.floor(state.camera.x) + shakeX, -Math.floor(state.camera.y) + shakeY);
+
+      // 1. Tile Seamless Pixel Grass across visible viewport
+      const patSize = 256;
+      const startX = Math.floor(state.camera.x / patSize) * patSize;
+      const endX = Math.min(WORLD_W, state.camera.x + viewW + patSize);
+      const startY = Math.floor(state.camera.y / patSize) * patSize;
+      const endY = Math.min(WORLD_H, state.camera.y + viewH + patSize);
+
+      for (let gx = startX; gx < endX; gx += patSize) {
+        for (let gy = startY; gy < endY; gy += patSize) {
+          if (gx >= 0 && gy >= 0 && gx < WORLD_W && gy < WORLD_H) {
+            ctx.drawImage(grassPatternCanvas, gx, gy);
+          }
+        }
+      }
+
+      // 2. Meadow Landmarks
+      MEADOW_DECOR.forEach((d) => {
+        if (
+          d.x + d.w < state.camera.x || d.x > state.camera.x + viewW ||
+          d.y + d.h < state.camera.y || d.y > state.camera.y + viewH
+        ) return;
+
+        if (d.type === "dirt") {
+          ctx.fillStyle = "#9c7a4c";
+          ctx.fillRect(d.x, d.y, d.w, d.h);
+          ctx.fillStyle = "#85653c";
+          ctx.fillRect(d.x + 5, d.y + 5, d.w - 10, d.h - 10);
+          ctx.fillStyle = "#705330";
+          ctx.fillRect(d.x + 12, d.y + 10, 6, 4);
+        } else if (d.type === "flowers") {
+          ctx.fillStyle = "#3f8232";
+          ctx.fillRect(d.x, d.y, d.w, d.h);
+          ctx.fillStyle = "#ffd43b";
+          ctx.fillRect(d.x + 8, d.y + 8, 5, 5);
+          ctx.fillStyle = "#ff8787";
+          ctx.fillRect(d.x + d.w - 15, d.y + 11, 5, 5);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(d.x + 18, d.y + d.h - 13, 5, 5);
+          ctx.fillStyle = "#74c0fc";
+          ctx.fillRect(d.x + d.w - 22, d.y + d.h - 11, 4, 4);
+        } else {
+          ctx.fillStyle = "#1c2419";
+          ctx.fillRect(d.x, d.y, 18, 12);
+          ctx.fillStyle = "#868e96";
+          ctx.fillRect(d.x + 2, d.y + 2, 14, 8);
+          ctx.fillStyle = "#ced4da";
+          ctx.fillRect(d.x + 4, d.y + 2, 6, 3);
+        }
+      });
+
+      // 2b. Terrain: 고저차 언덕 -> 물웅덩이 (장식 위에 덮음)
+      state.hills.forEach(drawTerrainBlob);
+      state.ponds.forEach(drawTerrainBlob);
+
+      // 3. Pixel Forest Perimeter Border (24x22 Oak Trees)
+      const treeW = SPRITES.tree.width;
+      const treeH = SPRITES.tree.height;
+      const stepT = 68;
+      for (let tx = 0; tx <= WORLD_W; tx += stepT) {
+        if (tx + treeW >= state.camera.x && tx - treeW <= state.camera.x + viewW) {
+          if (state.camera.y < 140) ctx.drawImage(SPRITES.tree, tx - treeW / 2, -14);
+          if (state.camera.y + viewH > WORLD_H - 140) ctx.drawImage(SPRITES.tree, tx - treeW / 2, WORLD_H - treeH + 14);
+        }
+      }
+      for (let ty = 0; ty <= WORLD_H; ty += stepT) {
+        if (ty + treeH >= state.camera.y && ty - treeH <= state.camera.y + viewH) {
+          if (state.camera.x < 140) ctx.drawImage(SPRITES.tree, -18, ty - treeH / 2);
+          if (state.camera.x + viewW > WORLD_W - 140) ctx.drawImage(SPRITES.tree, WORLD_W - treeW + 18, ty - treeH / 2);
+        }
+      }
+
+      const p = state.player;
+
+      // 4. Shortest-path Destination Pixel Marker
+      const distTarget = Math.hypot(p.targetX - p.x, p.targetY - p.y);
+      if (distTarget > 8) {
+        ctx.fillStyle = "rgba(255, 212, 59, 0.45)";
+        const steps = Math.floor(distTarget / 24);
+        for (let s = 1; s < steps; s++) {
+          const px = Math.floor(p.x + ((p.targetX - p.x) * s) / steps);
+          const py = Math.floor(p.y + ((p.targetY - p.y) * s) / steps);
+          ctx.fillRect(px - 2, py - 2, 4, 4);
+        }
+        ctx.strokeStyle = "#ffd43b";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(Math.floor(p.targetX - 10), Math.floor(p.targetY - 10), 20, 20);
+      }
+
+      // 5. Frost Aura Ring & Spell Cast Rings
+      const frostLv = getAugLv("frost");
+      if (frostLv > 0) {
+        const fr = 120 + frostLv * 22;
+        ctx.fillStyle = "rgba(116, 192, 252, 0.12)";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, fr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(116, 192, 252, 0.48)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      state.castRings.forEach((cr) => {
+        ctx.strokeStyle = `rgba(92, 200, 255, ${(cr.life / cr.maxLife) * 0.7})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cr.x, cr.y, cr.r, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+
+      // 5b. Obstacle trees behind the player (y-sorted)
+      drawObstacles(false);
+
+      // 6. Pixel XP Gems
+      state.gems.forEach((g) => {
+        const gy = Math.floor(g.y + Math.sin(g.bob) * 3);
+        const gx = Math.floor(g.x);
+        ctx.fillStyle = "#141812";
+        ctx.fillRect(gx - 7, gy - 7, 14, 14);
+        ctx.fillStyle = g.val >= 40 ? "#ffd43b" : g.val >= 24 ? "#69db7c" : "#3bc9db";
+        ctx.fillRect(gx - 5, gy - 5, 10, 10);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(gx - 3, gy - 3, 4, 4);
+      });
+
+      // 7. Pixel Enemies (2-frame animated + subtle squash-and-stretch bob + attack lunge + crisp hit flash)
+      state.enemies.forEach((e) => {
+        const lunge = e.attackAnim > 0 ? Math.sin((e.attackAnim / 0.22) * Math.PI) * 9 : 0;
+        const lungeAng = Math.atan2(p.y - e.y, p.x - e.x);
+        const ex = Math.floor(e.x + Math.cos(lungeAng) * lunge);
+        const ey = Math.floor(e.y + Math.sin(lungeAng) * lunge);
+
+        // Ground shadow
+        ctx.fillStyle = "rgba(14, 24, 12, 0.45)";
+        ctx.fillRect(ex - e.radius + 2, ey + e.radius - 2, (e.radius - 2) * 2, 7);
+
+        const dir = e.facingX >= 0 ? "R" : "L";
+        const frame = Math.floor(e.animPhase) % 2 === 0 ? "1" : "2";
+        const sprKind = e.kind === "boss" ? "golem" : e.kind;
+        const key = sprKind + dir + frame;
+        const spr = e.hitFlash > 0 && SPRITES[key + "Hit"] ? SPRITES[key + "Hit"] : SPRITES[key];
+
+        // Subtle squash-and-stretch vertical bob harmonized with player rig
+        const bobWave = Math.sin(e.animPhase * 2);
+        const eScaleX = 1 + bobWave * 0.04;
+        const eScaleY = 1 - bobWave * 0.04;
+        const bossScale = e.kind === "boss" ? 1.9 : 1;
+        const dw = Math.round(spr.width * eScaleX * bossScale);
+        const dh = Math.round(spr.height * eScaleY * bossScale);
+        const bobY = Math.round(-Math.abs(bobWave) * 2.2);
+
+        ctx.drawImage(spr, Math.floor(ex - dw / 2), Math.floor(ey - dh / 2 + bobY), dw, dh);
+
+        // Pixel HP Bar when damaged
+        if (e.hp < e.maxHp) {
+          const bw = Math.max(28, e.radius * 2);
+          ctx.fillStyle = "#141812";
+          ctx.fillRect(ex - bw / 2 - 1, ey - spr.height / 2 - 10, bw + 2, 6);
+          ctx.fillStyle = "#ff4d4d";
+          ctx.fillRect(ex - bw / 2, ey - spr.height / 2 - 9, Math.max(0, Math.floor(bw * (e.hp / e.maxHp))), 4);
+        }
+      });
+
+      // 8. Orbiting Pixel Blades
+      const bladeCount = getAugLv("blades");
+      if (bladeCount > 0) {
+        const bladeOrbitR = 72;
+        const baseA = state.elapsed * 3.4;
+        for (let b = 0; b < bladeCount; b++) {
+          const ba = baseA + (Math.PI * 2 * b) / bladeCount;
+          const bx = Math.floor(p.x + Math.cos(ba) * bladeOrbitR);
+          const by = Math.floor(p.y + Math.sin(ba) * bladeOrbitR);
+          ctx.save();
+          ctx.translate(bx, by);
+          ctx.rotate(ba + Math.PI / 4);
+          ctx.fillStyle = "#141812";
+          ctx.fillRect(-5, -16, 10, 32);
+          ctx.fillStyle = "#74c0fc";
+          ctx.fillRect(-3, -14, 6, 22);
+          ctx.fillStyle = "#e3fafc";
+          ctx.fillRect(-1, -12, 2, 16);
+          ctx.fillStyle = "#ffd43b";
+          ctx.fillRect(-7, 6, 14, 4);
+          ctx.restore();
+        }
+      }
+
+      // 9. Directional Glowing Pixel Projectiles
+      state.projectiles.forEach((pr) => {
+        const ang = Math.atan2(pr.vy, pr.vx);
+        ctx.save();
+        ctx.translate(Math.floor(pr.x), Math.floor(pr.y));
+        ctx.rotate(ang);
+        ctx.fillStyle = "#141812";
+        ctx.fillRect(-10, -6, 20, 12);
+        ctx.fillStyle = pr.isEcho ? "#da77f2" : "#3bc9db";
+        ctx.fillRect(-8, -4, 16, 8);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(-2, -2, 8, 4);
+        ctx.restore();
+      });
+
+      // 10. Chain Lightning & Explosions
+      state.lightnings.forEach((ln) => {
+        ctx.strokeStyle = "#ffd43b";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(ln.x1, ln.y1);
+        ctx.lineTo((ln.x1 + ln.x2) / 2 + (Math.random() - 0.5) * 20, (ln.y1 + ln.y2) / 2 + (Math.random() - 0.5) * 20);
+        ctx.lineTo(ln.x2, ln.y2);
+        ctx.stroke();
+      });
+
+      state.explosions.forEach((ex) => {
+        const alpha = ex.life / ex.maxLife;
+        ctx.fillStyle = `rgba(255, 107, 107, ${alpha * 0.42})`;
+        ctx.beginPath();
+        ctx.arc(ex.x, ex.y, ex.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(255, 212, 59, ${alpha})`;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      });
+
+      // 10a. Boss telegraphs (사방 원형 예고 / 조준 직선 예고)
+      state.enemies.forEach((e) => {
+        if (e.kind !== "boss" || e.windup <= 0) return;
+        const pulse = 0.45 + 0.35 * Math.sin(state.elapsed * 28);
+        ctx.fillStyle = `rgba(255, 107, 107, ${pulse})`;
+        if (e.pattern === 0) {
+          for (let k = 0; k < 16; k++) {
+            const a = (k * Math.PI * 2) / 16;
+            ctx.fillRect(Math.floor(e.x + Math.cos(a) * (e.radius + 30)) - 1, Math.floor(e.y + Math.sin(a) * (e.radius + 30)) - 1, 3, 3);
+          }
+        } else {
+          const len = e.pattern === 2 ? 720 : 480;
+          for (let d = e.radius + 20; d < len; d += 14) {
+            ctx.fillRect(Math.floor(e.x + Math.cos(e.aimAng) * d) - 1, Math.floor(e.y + Math.sin(e.aimAng) * d) - 1, 3, 3);
+          }
+        }
+      });
+
+      // 10b. Skeleton bow, aim telegraph dots, enemy arrows
+      state.enemies.forEach((e) => {
+        if (e.kind !== "skeleton") return;
+        const cx = e.x;
+        const cy = e.y - 6;
+        ctx.fillStyle = "#7a4e2a";
+        for (let k = -4; k <= 4; k++) {
+          const a = e.aimAng + k * 0.17;
+          ctx.fillRect(Math.floor(cx + Math.cos(a) * 15) - 1, Math.floor(cy + Math.sin(a) * 15) - 1, 3, 3);
+        }
+        if (e.windup > 0) {
+          const pulse = 0.45 + 0.35 * Math.sin(state.elapsed * 28);
+          ctx.fillStyle = `rgba(255, 107, 107, ${pulse})`;
+          for (let d = 30; d < 480; d += 14) {
+            ctx.fillRect(Math.floor(cx + Math.cos(e.aimAng) * d) - 1, Math.floor(cy + Math.sin(e.aimAng) * d) - 1, 3, 3);
+          }
+        }
+      });
+
+      state.enemyArrows.forEach((a) => {
+        ctx.save();
+        ctx.translate(Math.floor(a.x), Math.floor(a.y));
+        ctx.rotate(Math.atan2(a.vy, a.vx));
+        ctx.fillStyle = "#8a5a2b";
+        ctx.fillRect(-9, -1, 16, 2);
+        ctx.fillStyle = "#e9ecef";
+        ctx.fillRect(7, -2, 3, 4);
+        ctx.restore();
+      });
+
+      // 11. Articulated SD Pixel-Art Player Character (360° directional + i-frame blink)
+      const blinkHide = p.invulnTimer > 0 && Math.floor(p.invulnTimer * 18) % 2 === 0;
+      if (!blinkHide) {
+        renderArticulatedPlayer(ctx, p);
+      }
+
+      // 11a. 물에 들어가 있으면 발밑 물결
+      if (inWater(p.x, p.y)) {
+        const rp = 16 + Math.sin(state.elapsed * 9) * 2;
+        ctx.strokeStyle = "rgba(200, 235, 255, 0.6)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(Math.floor(p.x), Math.floor(p.y + 12), rp, rp * 0.4, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // 11b. Obstacle trees in front of the player (y-sorted)
+      drawObstacles(true);
+
+      // 12. Pixel Particles & Damage Popups
+      state.particles.forEach((pt) => {
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(Math.floor(pt.x), Math.floor(pt.y), pt.size, pt.size);
+      });
+
+      state.floatTexts.forEach((ft) => {
+        ctx.font = "900 15px Pretendard, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#000000";
+        ctx.fillText(ft.text, Math.floor(ft.x) + 2, Math.floor(ft.y) + 2);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, Math.floor(ft.x), Math.floor(ft.y));
+      });
+
+      ctx.restore();
+      drawAtmosphere();
+
+      // Pixel Manual Aim Crosshair
+      if (!autoAim && running && !state.gameOver && !paused) {
+        const mx = Math.floor(state.mouseScreen.x);
+        const my = Math.floor(state.mouseScreen.y);
+        ctx.fillStyle = "#ffd43b";
+        ctx.fillRect(mx - 12, my - 2, 8, 4);
+        ctx.fillRect(mx + 4, my - 2, 8, 4);
+        ctx.fillRect(mx - 2, my - 12, 4, 8);
+        ctx.fillRect(mx - 2, my + 4, 4, 8);
+      }
+
+      drawMinimap();
+    }
+
+    function drawMinimap() {
+      const mw = miniCanvas.width;
+      const mh = miniCanvas.height;
+      if (!state.miniTerrain) state.miniTerrain = bakeMiniTerrain();
+      miniCtx.drawImage(state.miniTerrain, 0, 0);
+
+      miniCtx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+      miniCtx.lineWidth = 1;
+      miniCtx.strokeRect(
+        (state.camera.x / WORLD_W) * mw,
+        (state.camera.y / WORLD_H) * mh,
+        (viewW / WORLD_W) * mw,
+        (viewH / WORLD_H) * mh
+      );
+
+      miniCtx.fillStyle = "#ff4d4d";
+      state.enemies.forEach((e) => {
+        miniCtx.fillRect(Math.floor((e.x / WORLD_W) * mw) - 1, Math.floor((e.y / WORLD_H) * mh) - 1, 3, 3);
+      });
+
+      miniCtx.fillStyle = "#ffd43b";
+      miniCtx.fillRect(Math.floor((state.player.x / WORLD_W) * mw) - 2, Math.floor((state.player.y / WORLD_H) * mh) - 2, 5, 5);
+    }
+
+    function formatTime(sec) {
+      const s = Math.floor(sec);
+      return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+    }
+
+    let lastTime = performance.now();
+    const fpsEl = document.getElementById("fpsCounter");
+    let fpsFrames = 0;
+    let fpsAcc = 0;
+    function loop(now) {
+      const rawMs = now - lastTime;
+      const dt = Math.min(0.05, rawMs / 1000);
+      lastTime = now;
+
+      fpsFrames += 1;
+      fpsAcc += rawMs;
+      if (fpsAcc >= 500) {
+        fpsEl.textContent = `FPS ${Math.round((fpsFrames * 1000) / fpsAcc)}`;
+        fpsFrames = 0;
+        fpsAcc = 0;
+      }
+
+      update(dt);
+      draw();
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+
+    // =========================================================
+    // INPUT & CONTROLS
+    // =========================================================
+    canvas.addEventListener("pointerdown", (e) => {
+      if (!running || !state || state.gameOver || paused) return;
+      isPointerDown = true;
+      const v = toViewCoords(e.clientX, e.clientY);
+      state.mouseScreen.x = v.x;
+      state.mouseScreen.y = v.y;
+      state.player.targetX = clamp(state.camera.x + v.x, WORLD_MARGIN, WORLD_W - WORLD_MARGIN);
+      state.player.targetY = clamp(state.camera.y + v.y, WORLD_MARGIN, WORLD_H - WORLD_MARGIN);
+      wordInput.focus();
+    });
+
+    window.addEventListener("pointermove", (e) => {
+      if (!state) return;
+      const v = toViewCoords(e.clientX, e.clientY);
+      state.mouseScreen.x = v.x;
+      state.mouseScreen.y = v.y;
+    });
+
+    window.addEventListener("pointerup", () => {
+      isPointerDown = false;
+    });
+
+    wordInput.addEventListener("compositionstart", () => {
+      if (suppressInput) return;
+      isComposing = true;
+    });
+
+    wordInput.addEventListener("compositionend", () => {
+      isComposing = false;
+      if (suppressInput) return;
+      tryAutoCast();
+    });
+
+    wordInput.addEventListener("input", () => {
+      if (suppressInput) return;
+      playSfx(860, 0.02, "square", 0.018);
+      renderWordDeck(-1);
+      tryAutoCast();
+    });
+
+    function tryAutoCast() {
+      if (!state || !running || state.gameOver || paused) return;
+      const val = wordInput.value.trim();
+      if (!val) return;
+      const normVal = lang === "en" ? val.toLowerCase() : val;
+      const exact = state.deck.some((w) => (lang === "en" ? w.toLowerCase() : w) === normVal);
+      const longerPrefix = state.deck.some((w) => {
+        const nw = lang === "en" ? w.toLowerCase() : w;
+        return nw !== normVal && nw.startsWith(normVal);
+      });
+      if (exact && !longerPrefix) {
+        if (castDeckWord(val, true)) {
+          clearWordInputSafely();
+          renderWordDeck(0);
+        }
+      }
+    }
+
+    // 화살표 키 상태 추적 (누름/뗌/창 포커스 잃음)
+    window.addEventListener("keydown", (e) => {
+      if (!ARROW_KEYS.includes(e.key)) return;
+      e.preventDefault();
+      heldKeys.add(e.key);
+    });
+    window.addEventListener("keyup", (e) => {
+      heldKeys.delete(e.key);
+    });
+    window.addEventListener("blur", () => heldKeys.clear());
+
+    wordInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        castDeckWord(wordInput.value, false);
+        clearWordInputSafely();
+        renderWordDeck(-1);
+      }
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (!running || !state || state.gameOver) return;
+
+      if (e.key === "Escape") {
+        e.preventDefault();
+        togglePause();
+        return;
+      }
+
+      if (paused) return;
+
+      if (state.pendingAugments.length > 0) {
+        const digitMap = { Digit1: 0, Digit2: 1, Digit3: 2, "1": 0, "2": 1, "3": 2 };
+        const idx = digitMap[e.code] !== undefined ? digitMap[e.code] : digitMap[e.key];
+        if (idx !== undefined) {
+          e.preventDefault();
+          chooseAugment(idx);
+          return;
+        }
+      }
+
+      if (document.activeElement !== wordInput && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        wordInput.focus();
+        // 입력창이 포커스 밖일 때 누른 첫 글자가 사라지는 문제 방지 (IME 조합 중은 제외)
+        if (!e.isComposing && e.keyCode !== 229 && e.key.length === 1 && e.key !== " ") {
+          e.preventDefault();
+          wordInput.value += e.key;
+          renderWordDeck(-1);
+          tryAutoCast();
+        }
+      }
+    });
+
+    function togglePause() {
+      if (!running || !state || state.gameOver) return;
+      paused = !paused;
+      isPointerDown = false;
+      pauseBtn.textContent = paused ? "재개" : "일시정지";
+      pauseBtn.classList.toggle("active", paused);
+      pauseModal.classList.toggle("hidden", !paused);
+      if (!paused) wordInput.focus();
+    }
+
+    function returnToMainMenu() {
+      running = false;
+      paused = false;
+      isPointerDown = false;
+      state = null;
+      hudTop.classList.add("hidden");
+      deckHud.classList.add("hidden");
+      augmentBanner.classList.add("hidden");
+      startModal.classList.add("hidden");
+      pauseModal.classList.add("hidden");
+      gameOverModal.classList.add("hidden");
+      mainMenuModal.classList.remove("hidden");
+    }
+
+    aimBtn.onclick = () => {
+      autoAim = !autoAim;
+      aimBtn.textContent = `조준: ${autoAim ? "자동" : "마우스"}`;
+      aimBtn.classList.toggle("active", autoAim);
+      wordInput.focus();
+    };
+
+    soundBtn.onclick = () => {
+      soundOn = !soundOn;
+      soundBtn.textContent = `소리: ${soundOn ? "ON" : "OFF"}`;
+      soundBtn.classList.toggle("active", soundOn);
+      wordInput.focus();
+    };
+
+    pauseBtn.onclick = togglePause;
+    document.getElementById("resumeBtn").onclick = togglePause;
+    document.getElementById("pauseRestartBtn").onclick = startGame;
+    document.getElementById("pauseMenuBtn").onclick = returnToMainMenu;
+    document.getElementById("gameOverMenuBtn").onclick = returnToMainMenu;
+    document.getElementById("backToMenuBtn").onclick = () => {
+      startModal.classList.add("hidden");
+      mainMenuModal.classList.remove("hidden");
+    };
+
+    document.querySelectorAll(".lang-btn").forEach((btn) => {
+      btn.onclick = () => {
+        lang = btn.dataset.lang;
+        document.querySelectorAll(".lang-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+      };
+    });
+
+    let authMode = "login";
+    const authModal = document.getElementById("authModal");
+    const authTitle = document.getElementById("authTitle");
+    const authNotice = document.getElementById("authNotice");
+    const authForm = document.getElementById("authForm");
+    const authUsername = document.getElementById("authUsername");
+    const authPassword = document.getElementById("authPassword");
+    const shopModal = document.getElementById("shopModal");
+    const shopResult = document.getElementById("shopResult");
+
+    function renderShop() {
+      updateShopWallet();
+      const grid = document.getElementById("skinShopGrid");
+      grid.innerHTML = "";
+      SHOP_SKINS.forEach((skin) => {
+        const owned = shopData.ownedSkins.includes(skin.id);
+        const equipped = shopData.equippedSkin === skin.id;
+        const card = document.createElement("div");
+        card.className = "shop-item";
+        const swatch = document.createElement("div");
+        swatch.className = "shop-swatch";
+        [skin.colors.hood, skin.colors.tunic, skin.colors.scarf, skin.colors.crystal].forEach(color => {
+          const chip = document.createElement("span"); chip.style.background = color; swatch.appendChild(chip);
+        });
+        const title = document.createElement("h3"); title.textContent = skin.name;
+        const desc = document.createElement("p"); desc.textContent = skin.desc;
+        const button = document.createElement("button");
+        button.textContent = equipped ? "착용 중" : owned ? "장착하기" : `${skin.cost.toLocaleString("ko-KR")} C 구매`;
+        button.disabled = equipped || (!owned && shopData.coins < skin.cost);
+        button.onclick = async () => {
+          button.disabled = true;
+          try {
+            if (!currentUserId || !supabaseClient) throw new Error("로그인이 필요합니다.");
+            const data = await callShopRpc("shop_skin_action", { p_skin_id: skin.id });
+            shopResult.textContent = data.action === "purchased"
+              ? `${skin.name} 구매 및 장착 완료!`
+              : `${skin.name} 스킨을 장착했습니다.`;
+          } catch (error) {
+            shopResult.textContent = `상점 처리 실패: ${error.message || error}`;
+          }
+          renderShop();
+        };
+        card.append(swatch, title, desc, button); grid.appendChild(card);
+      });
+      const lv = shopData.staffLevel;
+      document.getElementById("staffLevelLabel").textContent = `지팡이 강화 Lv. ${lv}`;
+      const successRate = staffSuccessChance(lv);
+      const chance = Math.round(successRate * 100);
+      const cost = staffUpgradeCost(lv);
+      const downgradeChance = lv >= 5 ? Math.round((1 - successRate) * 50) : 0;
+      document.getElementById("staffUpgradeInfo").textContent = lv >= 5
+        ? `성공 확률 ${chance}% · 비용 ${cost.toLocaleString("ko-KR")} C · 성공 시 공격력 +8% · 실패 시 ${downgradeChance}% 확률로 1단계 강등`
+        : `성공 확률 ${chance}% · 비용 ${cost.toLocaleString("ko-KR")} C · 성공 시 공격력 +8% · 실패해도 단계 유지`;
+      const upgradeBtn = document.getElementById("upgradeStaffBtn");
+      upgradeBtn.textContent = `강화 시도 (${cost.toLocaleString("ko-KR")} C)`;
+      upgradeBtn.disabled = shopData.coins < cost;
+      updateShopWallet();
+    }
+    document.getElementById("openShopBtn").onclick = () => {
+      if (!requireLogin()) return;
+      renderShop(); shopResult.textContent = ""; shopModal.classList.remove("hidden");
+    };
+    document.getElementById("menuWalletBtn").onclick = () => {
+      if (!requireLogin()) return;
+      renderShop(); shopModal.classList.remove("hidden");
+    };
+    document.getElementById("closeShopBtn").onclick = () => shopModal.classList.add("hidden");
+    document.getElementById("shopBackBtn").onclick = () => shopModal.classList.add("hidden");
+    document.getElementById("upgradeStaffBtn").onclick = async () => {
+      const button = document.getElementById("upgradeStaffBtn");
+      const lv = shopData.staffLevel;
+      const cost = staffUpgradeCost(lv);
+      if (shopData.coins < cost) { shopResult.textContent = "코인이 부족합니다."; return; }
+      button.disabled = true;
+      try {
+        if (!currentUserId || !supabaseClient) throw new Error("로그인이 필요합니다.");
+        const data = await callShopRpc("upgrade_staff", {});
+        if (data.outcome === "success") {
+          shopResult.textContent = `강화 성공! 지팡이 Lv. ${shopData.staffLevel} · 공격력 +${shopData.staffLevel * 8}%`;
+        } else if (data.outcome === "downgrade") {
+          shopResult.textContent = `강화 실패 및 강등… 지팡이가 Lv. ${shopData.staffLevel}(으)로 내려갔습니다.`;
+        } else {
+          shopResult.textContent = `강화 실패… 코인은 사용됐지만 지팡이 Lv. ${shopData.staffLevel}은 유지됩니다.`;
+        }
+      } catch (error) {
+        shopResult.textContent = `강화 처리 실패: ${error.message || error}`;
+      }
+      renderShop();
+    };
+
+    // Supabase Auth는 아이디 로그인을 직접 지원하지 않아 내부적으로만 가상 이메일을 사용합니다.
+    // 사용자는 이메일을 입력하거나 받을 필요가 없습니다. 실제 이메일 발송도 하지 않습니다.
+    function usernameToAuthEmail(username) {
+      return `${username.trim().toLowerCase()}@users.taja.invalid`;
+    }
+
+    function setAuthMode(mode) {
+      authMode = mode;
+      const signup = mode === "signup";
+      authTitle.textContent = signup ? "회원가입" : "로그인";
+      document.getElementById("authSubmitBtn").textContent = signup ? "회원가입" : "로그인";
+      authPassword.autocomplete = signup ? "new-password" : "current-password";
+      authUsername.autocomplete = signup ? "username" : "username";
+      authUsername.placeholder = signup ? "새 아이디 (영문·숫자·밑줄 3~20자)" : "아이디";
+      authUsername.value = "";
+      authPassword.value = "";
+      authUsername.focus();
+      document.getElementById("loginTabBtn").classList.toggle("active", !signup);
+      document.getElementById("signupTabBtn").classList.toggle("active", signup);
+      authNotice.textContent = supabaseClient
+        ? "아이디와 비밀번호를 입력하세요."
+        : "Supabase URL과 anon key를 HTML 상단 설정에 입력하면 계정 기능이 활성화됩니다.";
+    }
+
+    document.getElementById("openAuthBtn").onclick = () => {
+      if (!currentUserId) { setAuthMode("login"); authModal.classList.remove("hidden"); }
+    };
+    document.getElementById("logoutBtn").onclick = async () => {
+      const button = document.getElementById("logoutBtn");
+      button.disabled = true;
+      try {
+        const { error } = await supabaseClient.auth.signOut();
+        if (error) throw error;
+      } catch (error) {
+        authNotice.textContent = `로그아웃 실패: ${error.message || error}`;
+      } finally {
+        button.disabled = false;
+      }
+    };
+    // 인증 전에는 로그인 창을 닫을 수 없습니다.
+    document.getElementById("loginTabBtn").onclick = () => setAuthMode("login");
+    document.getElementById("signupTabBtn").onclick = () => setAuthMode("signup");
+
+    authForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const username = authUsername.value.trim();
+      const password = authPassword.value;
+      if (!/^[A-Za-z0-9_]{3,20}$/.test(username)) {
+        authNotice.textContent = "아이디는 영문, 숫자, 밑줄로 3~20자여야 합니다.";
+        return;
+      }
+      if (password.length < 8) {
+        authNotice.textContent = "비밀번호는 8자 이상 입력하세요.";
+        return;
+      }
+      if (!supabaseClient) {
+        authNotice.textContent = "Supabase URL과 anon key를 먼저 설정해야 실제 로그인이 가능합니다.";
+        return;
+      }
+
+      const submitButton = document.getElementById("authSubmitBtn");
+      submitButton.disabled = true;
+      authNotice.textContent = authMode === "signup" ? "계정을 만드는 중..." : "로그인 중...";
+      try {
+        const authEmail = usernameToAuthEmail(username);
+        let result;
+        if (authMode === "signup") {
+          result = await supabaseClient.auth.signUp({
+            email: authEmail,
+            password,
+            options: { data: { username: username.toLowerCase(), display_name: username } }
+          });
+        } else {
+          result = await supabaseClient.auth.signInWithPassword({ email: authEmail, password });
+        }
+        if (result.error) throw result.error;
+        if (authMode === "signup" && !result.data.session) {
+          authNotice.textContent = "회원가입 요청 완료. Supabase에서 이메일 확인(Confirm email)을 꺼야 바로 로그인됩니다.";
+        } else {
+          currentUsername = username.toLowerCase();
+          await loadShopData();
+          authNotice.textContent = `${username} 계정으로 로그인되었습니다. 상점 데이터를 불러왔습니다.`;
+          document.getElementById("openAuthBtn").textContent = `${username} 로그인됨`;
+          setTimeout(() => {
+            authModal.classList.add("hidden");
+            mainMenuModal.classList.remove("hidden");
+          }, 450);
+        }
+      } catch (error) {
+        const msg = String(error.message || "알 수 없는 오류");
+        authNotice.textContent = msg.toLowerCase().includes("already") || msg.toLowerCase().includes("registered")
+          ? "이미 사용 중인 아이디입니다."
+          : msg.toLowerCase().includes("invalid login")
+            ? "아이디 또는 비밀번호가 올바르지 않습니다."
+            : `오류: ${msg}`;
+      } finally {
+        submitButton.disabled = false;
+      }
+    });
+
+    function requireLogin() {
+      if (currentUserId && supabaseClient) return true;
+      running = false;
+      mainMenuModal.classList.add("hidden");
+      startModal.classList.add("hidden");
+      shopModal.classList.add("hidden");
+      authModal.classList.remove("hidden");
+      authNotice.textContent = "게임을 계속하려면 로그인해 주세요.";
+      return false;
+    }
+
+    async function initializeAuthGate() {
+      mainMenuModal.classList.add("hidden");
+      authModal.classList.remove("hidden");
+      document.getElementById("closeAuthBtn").classList.add("hidden");
+      setAuthMode("login");
+      if (!supabaseClient) {
+        authNotice.textContent = "Supabase 연결에 실패했습니다. 프로젝트 URL과 publishable key를 확인해 주세요.";
+        return;
+      }
+      authNotice.textContent = "로그인 상태를 확인하고 있습니다...";
+      try {
+        const { data, error } = await supabaseClient.auth.getSession();
+        if (error) throw error;
+        if (data?.session?.user) {
+          await loadShopData();
+          authModal.classList.add("hidden");
+          mainMenuModal.classList.remove("hidden");
+        } else {
+          currentUserId = null;
+          currentUsername = "";
+          authNotice.textContent = "게임을 시작하려면 로그인하거나 새 계정을 만들어 주세요.";
+        }
+      } catch (error) {
+        currentUserId = null;
+        currentUsername = "";
+        authNotice.textContent = `계정 확인 실패: ${error.message || error}`;
+      }
+    }
+
+    function startGame() {
+      if (!requireLogin()) return;
+      initState();
+      running = true;
+      paused = false;
+      isPointerDown = false;
+      pauseBtn.textContent = "일시정지";
+      pauseBtn.classList.remove("active");
+      mainMenuModal.classList.add("hidden");
+      shopModal.classList.add("hidden");
+      startModal.classList.add("hidden");
+      pauseModal.classList.add("hidden");
+      gameOverModal.classList.add("hidden");
+      augmentBanner.classList.add("hidden");
+      hudTop.classList.remove("hidden");
+      deckHud.classList.remove("hidden");
+      clearWordInputSafely();
+      wordInput.focus();
+    }
+
+    document.getElementById("startBtn").onclick = startGame;
+    document.getElementById("restartBtn").onclick = startGame;
+    document.getElementById("enterTajaBtn").onclick = () => {
+      if (!requireLogin()) return;
+      mainMenuModal.classList.add("hidden");
+      startModal.classList.remove("hidden");
+    };
+
+    // 로그아웃 등으로 세션이 끊기면 앱을 다시 인증 화면으로 잠급니다.
+    if (supabaseClient) {
+      supabaseClient.auth.onAuthStateChange((event) => {
+        if (event === "SIGNED_OUT") {
+          currentUserId = null;
+          currentUsername = "";
+          const authButton = document.getElementById("openAuthBtn");
+          if (authButton) { authButton.textContent = "로그인 필요"; authButton.disabled = true; }
+          document.getElementById("logoutBtn")?.classList.add("hidden");
+          running = false;
+          mainMenuModal.classList.add("hidden");
+          startModal.classList.add("hidden");
+          pauseModal.classList.add("hidden");
+          gameOverModal.classList.add("hidden");
+          shopModal.classList.add("hidden");
+          augmentBanner.classList.add("hidden");
+          hudTop.classList.add("hidden");
+          deckHud.classList.add("hidden");
+          authModal.classList.remove("hidden");
+          authNotice.textContent = "로그아웃되었습니다. 다시 로그인해 주세요.";
+        }
+      });
+    }
+    initializeAuthGate();
+  </script>
+</body>
+</html>
